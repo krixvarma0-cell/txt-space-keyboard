@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#121214"
+    android:orientation="vertical"
+    android:padding="5dp">
+
+    <!-- Top TXT Queue & Quick Actions Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="4dp">
+
+        <Button
+            android:id="@+id/btn_upload_txt"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:backgroundTint="#27272A"
+            android:paddingHorizontal="10dp"
+            android:text="TXT"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/tv_status"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="TXT: 0 msgs"
+            android:textColor="#A1A1AA"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_clear_txt"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:backgroundTint="#27272A"
+            android:paddingHorizontal="8dp"
+            android:text="Clear"
+            android:textColor="#F4F4F5"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Row 1: Q W E R T Y U I O P -->
+    <LinearLayout
+        android:id="@+id/row_qwerty_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:orientation="horizontal" />
+
+    <!-- Row 2: A S D F G H J K L -->
+    <LinearLayout
+        android:id="@+id/row_qwerty_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:paddingHorizontal="12dp"
+        android:orientation="horizontal" />
+
+    <!-- Row 3: SHIFT + Z X C V B N M + DEL -->
+    <LinearLayout
+        android:id="@+id/row_qwerty_3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_shift"
+            android:layout_width="46dp"
+            android:layout_height="44dp"
+            android:backgroundTint="#27272A"
+            android:padding="0dp"
+            android:text="⇧"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp" />
+
+        <LinearLayout
+            android:id="@+id/row_z_to_m"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="4dp"
+            android:layout_weight="1"
+            android:orientation="horizontal" />
+
+        <Button
+            android:id="@+id/btn_backspace"
+            android:layout_width="46dp"
+            android:layout_height="44dp"
+            android:backgroundTint="#27272A"
+            android:padding="0dp"
+            android:text="⌫"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp" />
+    </LinearLayout>
+
+    <!-- Row 4: 123 + SPACE + ENTER -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_num_toggle"
+            android:layout_width="54dp"
+            android:layout_height="46dp"
