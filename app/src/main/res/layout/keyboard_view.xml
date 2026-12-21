@@ -2,86 +2,72 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#121214"
+    android:background="#0E1116"
     android:orientation="vertical"
-    android:padding="5dp">
+    android:padding="6dp">
 
-    <!-- Top Bar -->
+    <!-- छिपी हुई TXT बार (सिर्फ कोड के लिए, दिखेगी नहीं) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:gravity="center_vertical"
+        android:layout_height="1dp"
         android:orientation="horizontal"
-        android:paddingBottom="4dp">
+        android:visibility="gone">
 
         <Button
             android:id="@+id/btn_upload_txt"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:backgroundTint="#27272A"
-            android:paddingHorizontal="10dp"
-            android:text="TXT"
-            android:textColor="#FFFFFF"
-            android:textSize="11sp" />
+            android:layout_height="1dp"
+            android:text="TXT" />
 
         <TextView
             android:id="@+id/tv_status"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_height="1dp"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="TXT: 0 msgs"
-            android:textColor="#A1A1AA"
-            android:textSize="12sp" />
+            android:text="TXT: 0 msgs" />
 
         <Button
             android:id="@+id/btn_clear_txt"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:backgroundTint="#27272A"
-            android:paddingHorizontal="8dp"
-            android:text="Clear"
-            android:textColor="#F4F4F5"
-            android:textSize="11sp" />
+            android:layout_height="1dp"
+            android:text="Clear" />
     </LinearLayout>
 
     <!-- Row 1 -->
     <LinearLayout
         android:id="@+id/row_qwerty_1"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="4dp"
         android:orientation="horizontal" />
 
     <!-- Row 2 -->
     <LinearLayout
         android:id="@+id/row_qwerty_2"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:paddingHorizontal="12dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="6dp"
+        android:paddingHorizontal="16dp"
         android:orientation="horizontal" />
 
     <!-- Row 3 -->
     <LinearLayout
         android:id="@+id/row_qwerty_3"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/btn_shift"
-            android:layout_width="46dp"
-            android:layout_height="44dp"
-            android:backgroundTint="#27272A"
+            android:layout_width="52dp"
+            android:layout_height="46dp"
+            android:background="@drawable/key_bg_special"
             android:padding="0dp"
             android:text="⇧"
             android:textColor="#FFFFFF"
-            android:textSize="15sp" />
+            android:textSize="18sp" />
 
         <LinearLayout
             android:id="@+id/row_z_to_m"
@@ -93,31 +79,31 @@
 
         <Button
             android:id="@+id/btn_backspace"
-            android:layout_width="46dp"
-            android:layout_height="44dp"
-            android:backgroundTint="#27272A"
+            android:layout_width="52dp"
+            android:layout_height="46dp"
+            android:background="@drawable/key_bg_special"
             android:padding="0dp"
             android:text="⌫"
             android:textColor="#FFFFFF"
-            android:textSize="15sp" />
+            android:textSize="18sp" />
     </LinearLayout>
 
     <!-- Row 4 -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="6dp"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/btn_num_toggle"
-            android:layout_width="54dp"
+            android:layout_width="60dp"
             android:layout_height="46dp"
-            android:backgroundTint="#27272A"
+            android:background="@drawable/key_bg_special"
             android:padding="0dp"
             android:text="123"
             android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/btn_space"
@@ -125,20 +111,20 @@
             android:layout_height="46dp"
             android:layout_marginHorizontal="6dp"
             android:layout_weight="1"
-            android:backgroundTint="#3F3F46"
+            android:background="@drawable/key_bg_special"
             android:text="Space"
             android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
 
         <Button
             android:id="@+id/btn_enter"
-            android:layout_width="54dp"
+            android:layout_width="60dp"
             android:layout_height="46dp"
-            android:backgroundTint="#2563EB"
+            android:background="@drawable/key_bg_enter"
             android:padding="0dp"
             android:text="↵"
             android:textColor="#FFFFFF"
-            android:textSize="16sp" />
+            android:textSize="18sp" />
     </LinearLayout>
 
 </LinearLayout>
