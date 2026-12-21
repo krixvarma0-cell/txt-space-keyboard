@@ -1,13 +1,12 @@
 package com.example.txtkeyboard
 
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.animation.AnimationSet
-import android.view.animation.TranslateAnimation
+import android.view.animation.ScaleAnimation
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
@@ -147,35 +146,40 @@ class TxtAutoKeyboardService : InputMethodService() {
         addKeys(row3, row3Chars)
     }
 
+    // सिर्फ दबने जैसा scale एनिमेशन — रंग नहीं बदलेगा
     private fun animateKey(c: Char) {
         val b = keyButtons[c.lowercaseChar()] ?: return
 
-        val down = TranslateAnimation(0f, 0f, 0f, 10f).apply { duration = 60 }
-        val up = TranslateAnimation(0f, 0f, 10f, 0f).apply {
+        val scaleDown = ScaleAnimation(
+            1f, 0.88f, 1f, 0.88f,
+            android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+            android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f
+        ).apply {
+            duration = 60
+            fillAfter = true
+        }
+
+        val scaleUp = ScaleAnimation(
+            0.88f, 1f, 0.88f, 1f,
+            android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+            android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f
+        ).apply {
             duration = 60
             startOffset = 60
+            fillAfter = true
         }
+
         val set = AnimationSet(true).apply {
-            addAnimation(down)
-            addAnimation(up)
+            addAnimation(scaleDown)
+            addAnimation(scaleUp)
             duration = 120
         }
-
-        val originalBg = b.background
-
-        val pressed = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 8f * resources.displayMetrics.density
-            setColor(0xFF2563EB.toInt())
-        }
-        b.background = pressed
 
         b.startAnimation(set)
 
         handler.postDelayed({
             b.clearAnimation()
-            b.background = originalBg
-        }, 120)
+        }, 130)
     }
 
     private fun startAutoTypeAndSend() {
