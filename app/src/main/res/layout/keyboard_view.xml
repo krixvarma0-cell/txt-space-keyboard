@@ -33,7 +33,7 @@
             android:text="Clear" />
     </LinearLayout>
 
-    <!-- Row 1 -->
+    <!-- Row 1: Q W E R T Y U I O P -->
     <LinearLayout
         android:id="@+id/row_qwerty_1"
         android:layout_width="match_parent"
@@ -41,7 +41,7 @@
         android:layout_marginTop="4dp"
         android:orientation="horizontal" />
 
-    <!-- Row 2 -->
+    <!-- Row 2: A S D F G H J K L -->
     <LinearLayout
         android:id="@+id/row_qwerty_2"
         android:layout_width="match_parent"
@@ -50,7 +50,7 @@
         android:paddingHorizontal="16dp"
         android:orientation="horizontal" />
 
-    <!-- Row 3 -->
+    <!-- Row 3: SHIFT + Z X C V B N M + DEL -->
     <LinearLayout
         android:id="@+id/row_qwerty_3"
         android:layout_width="match_parent"
@@ -88,7 +88,7 @@
             android:textSize="18sp" />
     </LinearLayout>
 
-    <!-- Row 4 -->
+    <!-- Row 4: 123 + SPACE + ENTER -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="48dp"
