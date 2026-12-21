@@ -1,155 +1,151 @@
-package com.example.txtkeyboard;
+package com.example.txtkeyboard
 
-import android.inputmethodservice.InputMethodService;
-import android.os.Handler;
-import android.os.Looper;
-import android.view.View;
-import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputConnection;
-import android.widget.Button;
-import android.widget.TextView;
-import android.widget.Toast;
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
-import java.util.ArrayList;
+import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.TextView
+import android.widget.Toast
+import java.io.BufferedReader
+import java.io.File
+import java.io.FileReader
+import java.util.ArrayList
 
-public class TxtKeyboardService extends InputMethodService {
+class TxtAutoKeyboardService : InputMethodService() {
 
-    private ArrayList<String> lines = new ArrayList<>();
-    private int currentIndex = 0;
-    private boolean autoSending = false;
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private Runnable sendRunnable;
-    private TextView tvStatus;
-    private Button btnTxt, btnSpace, btnClear;
+    private val lines = ArrayList<String>()
+    private var currentIndex = 0
+    private var autoSending = false
+    private val handler = Handler(Looper.getMainLooper())
+    private var sendRunnable: Runnable? = null
+    private var tvStatus: TextView? = null
+    private var btnSpace: Button? = null
 
-    @Override
-    public View onCreateInputView() {
-        View root = getLayoutInflater().inflate(R.layout.keyboard_view, null);
+    override fun onCreateInputView(): View {
+        val root = layoutInflater.inflate(R.layout.keyboard_view, null)
 
-        btnTxt = root.findViewById(R.id.btn_upload_txt);
-        btnSpace = root.findViewById(R.id.btn_space);
-        btnClear = root.findViewById(R.id.btn_clear_txt);
-        tvStatus = root.findViewById(R.id.tv_status);
+        val btnTxt = root.findViewById<Button>(R.id.btn_upload_txt)
+        btnSpace = root.findViewById(R.id.btn_space)
+        val btnClear = root.findViewById<Button>(R.id.btn_clear_txt)
+        tvStatus = root.findViewById(R.id.tv_status)
 
-        // TXT फाइल लोड / रीलोड करने के लिए
-        btnTxt.setOnClickListener(v -> loadTxtFile());
+        // TXT फाइल लोड करना
+        btnTxt.setOnClickListener {
+            loadTxtFile()
+        }
 
         // Clear बटन
-        btnClear.setOnClickListener(v -> {
-            lines.clear();
-            currentIndex = 0;
-            autoSending = false;
-            if (handler != null) handler.removeCallbacksAndMessages(null);
-            updateStatus("TXT: 0 msgs");
-            Toast.makeText(this, "TXT Clear ho gaya!", Toast.LENGTH_SHORT).show();
-        });
+        btnClear.setOnClickListener {
+            lines.clear()
+            currentIndex = 0
+            autoSending = false
+            handler.removeCallbacksAndMessages(null)
+            updateStatus("TXT: 0 msgs")
+            Toast.makeText(this, "TXT Clear ho gaya!", Toast.LENGTH_SHORT).show()
+        }
 
         // Space Long Press = Start / Stop Auto-Send
-        btnSpace.setOnLongClickListener(v -> {
+        btnSpace?.setOnLongClickListener {
             if (lines.isEmpty()) {
-                Toast.makeText(this, "Pehle TXT file load karo!", Toast.LENGTH_SHORT).show();
-                return true;
+                Toast.makeText(this, "Pehle TXT file load karo!", Toast.LENGTH_SHORT).show()
+                return@setOnLongClickListener true
             }
 
             if (!autoSending) {
-                autoSending = true;
-                if (currentIndex >= lines.size()) currentIndex = 0;
-                Toast.makeText(this, "Auto-Send START!", Toast.LENGTH_SHORT).show();
-                startAutoSend();
+                autoSending = true
+                if (currentIndex >= lines.size) currentIndex = 0
+                Toast.makeText(this, "Auto-Send START!", Toast.LENGTH_SHORT).show()
+                startAutoSend()
             } else {
-                autoSending = false;
-                if (handler != null) handler.removeCallbacksAndMessages(null);
-                updateStatus("TXT: " + (lines.size() - currentIndex) + " bache (STOPPED)");
-                Toast.makeText(this, "Auto-Send STOP!", Toast.LENGTH_SHORT).show();
+                autoSending = false
+                handler.removeCallbacksAndMessages(null)
+                updateStatus("TXT: ${lines.size - currentIndex} bache (STOPPED)")
+                Toast.makeText(this, "Auto-Send STOP!", Toast.LENGTH_SHORT).show()
             }
-            return true;
-        });
+            true
+        }
 
         // छोटा टैप = normal space
-        btnSpace.setOnClickListener(v -> {
+        btnSpace?.setOnClickListener {
             if (!autoSending) {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic != null) ic.commitText(" ", 1);
+                currentInputConnection?.commitText(" ", 1)
             }
-        });
+        }
 
-        return root;
+        return root
     }
 
-    private void startAutoSend() {
-        if (sendRunnable != null) handler.removeCallbacks(sendRunnable);
+    private fun startAutoSend() {
+        sendRunnable?.let { handler.removeCallbacks(it) }
 
-        sendRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (!autoSending) return;
+        sendRunnable = object : Runnable {
+            override fun run() {
+                if (!autoSending) return
 
-                if (currentIndex >= lines.size()) {
-                    autoSending = false;
-                    updateStatus("TXT: 0 bache (DONE)");
-                    Toast.makeText(TxtKeyboardService.this, "Saare messages bhej diye!", Toast.LENGTH_SHORT).show();
-                    return;
+                if (currentIndex >= lines.size) {
+                    autoSending = false
+                    updateStatus("TXT: 0 bache (DONE)")
+                    Toast.makeText(this@TxtAutoKeyboardService, "Saare messages bhej diye!", Toast.LENGTH_SHORT).show()
+                    return
                 }
 
-                String msg = lines.get(currentIndex);
-                currentIndex++;
-                updateStatus("TXT: " + (lines.size() - currentIndex) + " bache...");
+                val msg = lines[currentIndex]
+                currentIndex++
+                updateStatus("TXT: ${lines.size - currentIndex} bache...")
 
-                InputConnection ic = getCurrentInputConnection();
+                val ic = currentInputConnection
                 if (ic != null) {
-                    // पुराना टेक्स्ट हटाकर नया मैसेज टाइप करो
-                    ic.deleteSurroundingText(1000, 1000);
-                    ic.commitText(msg, 1);
+                    ic.deleteSurroundingText(1000, 1000)
+                    ic.commitText(msg, 1)
 
-                    // 200ms बाद Send ट्रिगर करो
-                    handler.postDelayed(() -> {
+                    handler.postDelayed({
                         if (autoSending) {
-                            ic.performEditorAction(EditorInfo.IME_ACTION_SEND);
+                            ic.performEditorAction(EditorInfo.IME_ACTION_SEND)
                         }
-                    }, 200);
+                    }, 200)
                 }
 
-                // अगली लाइन के लिए 1.5 सेकंड का इंतज़ार
-                handler.postDelayed(this, 1500);
+                handler.postDelayed(this, 1500)
             }
-        };
+        }
 
-        handler.post(sendRunnable);
+        handler.post(sendRunnable!!)
     }
 
-    private void updateStatus(String text) {
-        if (tvStatus != null) tvStatus.setText(text);
+    private fun updateStatus(text: String) {
+        tvStatus?.text = text
     }
 
-    private void loadTxtFile() {
-        lines.clear();
-        currentIndex = 0;
-        autoSending = false;
-        if (handler != null) handler.removeCallbacksAndMessages(null);
+    private fun loadTxtFile() {
+        lines.clear()
+        currentIndex = 0
+        autoSending = false
+        handler.removeCallbacksAndMessages(null)
 
-        String path = getSharedPreferences("krix", MODE_PRIVATE)
-                .getString("path", "/storage/emulated/0/MIUI/untitled.txt");
+        val path = getSharedPreferences("krix", MODE_PRIVATE)
+            .getString("path", "/storage/emulated/0/MIUI/untitled.txt")
 
         try {
-            File file = new File(path);
+            val file = File(path)
             if (!file.exists()) {
-                Toast.makeText(this, "File nahi mili: " + path, Toast.LENGTH_SHORT).show();
-                updateStatus("TXT: File missing");
-                return;
+                Toast.makeText(this, "File nahi mili: $path", Toast.LENGTH_SHORT).show()
+                updateStatus("TXT: File missing")
+                return
             }
-            BufferedReader br = new BufferedReader(new FileReader(file));
-            String line;
-            while ((line = br.readLine()) != null) {
-                if (!line.trim().isEmpty()) lines.add(line);
+            val br = BufferedReader(FileReader(file))
+            var line: String?
+            while (true) {
+                line = br.readLine() ?: break
+                if (line.trim().isNotEmpty()) lines.add(line)
             }
-            br.close();
-            updateStatus("TXT: " + lines.size() + " msgs loaded");
-            Toast.makeText(this, lines.size() + " messages loaded!", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "File read error", Toast.LENGTH_SHORT).show();
-            updateStatus("TXT: Error");
+            br.close()
+            updateStatus("TXT: ${lines.size} msgs loaded")
+            Toast.makeText(this, "${lines.size} messages loaded!", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "File read error", Toast.LENGTH_SHORT).show()
+            updateStatus("TXT: Error")
         }
     }
 }
