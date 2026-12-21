@@ -1,216 +1,155 @@
-package com.example.txtkeyboard
+package com.example.txtkeyboard;
 
-import android.content.Intent
-import android.inputmethodservice.InputMethodService
-import android.graphics.Color
-import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.inputmethodservice.InputMethodService;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.widget.Button;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.util.ArrayList;
 
-class TxtAutoKeyboardService : InputMethodService() {
+public class TxtKeyboardService extends InputMethodService {
 
-    private var tvStatus: TextView? = null
-    private var btnShift: Button? = null
-    private var btnNumToggle: Button? = null
+    private ArrayList<String> lines = new ArrayList<>();
+    private int currentIndex = 0;
+    private boolean autoSending = false;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable sendRunnable;
+    private TextView tvStatus;
+    private Button btnTxt, btnSpace, btnClear;
 
-    private var isShifted = false
-    private var isNumberMode = false
-    private val letterButtons = mutableListOf<Button>()
+    @Override
+    public View onCreateInputView() {
+        View root = getLayoutInflater().inflate(R.layout.keyboard_view, null);
 
-    private val row1Letters = listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P")
-    private val row2Letters = listOf("A", "S", "D", "F", "G", "H", "J", "K", "L")
-    private val row3Letters = listOf("Z", "X", "C", "V", "B", "N", "M")
+        btnTxt = root.findViewById(R.id.btn_upload_txt);
+        btnSpace = root.findViewById(R.id.btn_space);
+        btnClear = root.findViewById(R.id.btn_clear_txt);
+        tvStatus = root.findViewById(R.id.tv_status);
 
-    private val row1Numbers = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
-    private val row2Numbers = listOf("@", "#", "$", "_", "&", "-", "+", "(", ")")
-    private val row3Numbers = listOf("*", "\"", "'", ":", ";", "!", "?")
+        // TXT फाइल लोड / रीलोड करने के लिए
+        btnTxt.setOnClickListener(v -> loadTxtFile());
 
-    companion object {
-        private val messageQueue = ArrayDeque<String>()
-        private var activeService: TxtAutoKeyboardService? = null
+        // Clear बटन
+        btnClear.setOnClickListener(v -> {
+            lines.clear();
+            currentIndex = 0;
+            autoSending = false;
+            if (handler != null) handler.removeCallbacksAndMessages(null);
+            updateStatus("TXT: 0 msgs");
+            Toast.makeText(this, "TXT Clear ho gaya!", Toast.LENGTH_SHORT).show();
+        });
 
-        fun replaceQueue(lines: List<String>) {
-            messageQueue.clear()
-            messageQueue.addAll(lines)
-            activeService?.updateStatusText()
-        }
-
-        fun clearQueue() {
-            messageQueue.clear()
-            activeService?.updateStatusText()
-        }
-    }
-
-    override fun onCreateInputView(): View {
-        activeService = this
-        val view = layoutInflater.inflate(R.layout.keyboard_view, null)
-
-        tvStatus = view.findViewById(R.id.tv_status)
-        btnShift = view.findViewById(R.id.btn_shift)
-        btnNumToggle = view.findViewById(R.id.btn_num_toggle)
-
-        val btnUploadTxt: Button = view.findViewById(R.id.btn_upload_txt)
-        val btnClearTxt: Button = view.findViewById(R.id.btn_clear_txt)
-        val btnBackspace: Button = view.findViewById(R.id.btn_backspace)
-        val btnSpace: Button = view.findViewById(R.id.btn_space)
-        val btnEnter: Button = view.findViewById(R.id.btn_enter)
-
-        val row1: LinearLayout = view.findViewById(R.id.row_qwerty_1)
-        val row2: LinearLayout = view.findViewById(R.id.row_qwerty_2)
-        val row3: LinearLayout = view.findViewById(R.id.row_z_to_m)
-
-        populateRow(row1, row1Letters)
-        populateRow(row2, row2Letters)
-        populateRow(row3, row3Letters)
-        refreshKeyLabels()
-
-        btnUploadTxt.setOnClickListener {
-            val intent = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Space Long Press = Start / Stop Auto-Send
+        btnSpace.setOnLongClickListener(v -> {
+            if (lines.isEmpty()) {
+                Toast.makeText(this, "Pehle TXT file load karo!", Toast.LENGTH_SHORT).show();
+                return true;
             }
-            startActivity(intent)
-        }
 
-        btnClearTxt.setOnClickListener {
-            clearQueue()
-        }
-
-        btnShift?.setOnClickListener {
-            if (!isNumberMode) {
-                isShifted = !isShifted
-                refreshKeyLabels()
+            if (!autoSending) {
+                autoSending = true;
+                if (currentIndex >= lines.size()) currentIndex = 0;
+                Toast.makeText(this, "Auto-Send START!", Toast.LENGTH_SHORT).show();
+                startAutoSend();
+            } else {
+                autoSending = false;
+                if (handler != null) handler.removeCallbacksAndMessages(null);
+                updateStatus("TXT: " + (lines.size() - currentIndex) + " bache (STOPPED)");
+                Toast.makeText(this, "Auto-Send STOP!", Toast.LENGTH_SHORT).show();
             }
-        }
+            return true;
+        });
 
-        btnNumToggle?.setOnClickListener {
-            isNumberMode = !isNumberMode
-            isShifted = false
-            btnNumToggle?.text = if (isNumberMode) "ABC" else "123"
-            refreshKeyLabels()
-        }
+        // छोटा टैप = normal space
+        btnSpace.setOnClickListener(v -> {
+            if (!autoSending) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.commitText(" ", 1);
+            }
+        });
 
-        btnBackspace.setOnClickListener {
-            val ic = currentInputConnection ?: return@setOnClickListener
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
-        }
-
-        btnSpace.setOnClickListener {
-            handleSpacePress()
-        }
-
-        btnEnter.setOnClickListener {
-            sendEnterOrAction()
-        }
-
-        updateStatusText()
-        return view
+        return root;
     }
 
-    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
-        super.onStartInputView(info, restarting)
-        activeService = this
-        updateStatusText()
-    }
+    private void startAutoSend() {
+        if (sendRunnable != null) handler.removeCallbacks(sendRunnable);
 
-    override fun onDestroy() {
-        if (activeService === this) {
-            activeService = null
-        }
-        super.onDestroy()
-    }
+        sendRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (!autoSending) return;
 
-    private fun populateRow(container: LinearLayout, labels: List<String>) {
-        container.removeAllViews()
-        for (label in labels) {
-            val btn = Button(this).apply {
-                text = label
-                textSize = 14f
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.parseColor("#27272A"))
-                minWidth = 0
-                minimumWidth = 0
-                minHeight = 0
-                minimumHeight = 0
-                setPadding(0, 0, 0, 0)
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    dpToPx(44),
-                    1f
-                ).apply {
-                    setMargins(dpToPx(2), 0, dpToPx(2), 0)
+                if (currentIndex >= lines.size()) {
+                    autoSending = false;
+                    updateStatus("TXT: 0 bache (DONE)");
+                    Toast.makeText(TxtKeyboardService.this, "Saare messages bhej diye!", Toast.LENGTH_SHORT).show();
+                    return;
                 }
-                setOnClickListener {
-                    val outChar = currentTextForKey(label)
-                    currentInputConnection?.commitText(outChar, 1)
-                    if (!isNumberMode && isShifted) {
-                        isShifted = false
-                        refreshKeyLabels()
-                    }
+
+                String msg = lines.get(currentIndex);
+                currentIndex++;
+                updateStatus("TXT: " + (lines.size() - currentIndex) + " bache...");
+
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) {
+                    // पुराना टेक्स्ट हटाकर नया मैसेज टाइप करो
+                    ic.deleteSurroundingText(1000, 1000);
+                    ic.commitText(msg, 1);
+
+                    // 200ms बाद Send ट्रिगर करो
+                    handler.postDelayed(() -> {
+                        if (autoSending) {
+                            ic.performEditorAction(EditorInfo.IME_ACTION_SEND);
+                        }
+                    }, 200);
                 }
+
+                // अगली लाइन के लिए 1.5 सेकंड का इंतज़ार
+                handler.postDelayed(this, 1500);
             }
-            letterButtons.add(btn)
-            container.addView(btn)
+        };
+
+        handler.post(sendRunnable);
+    }
+
+    private void updateStatus(String text) {
+        if (tvStatus != null) tvStatus.setText(text);
+    }
+
+    private void loadTxtFile() {
+        lines.clear();
+        currentIndex = 0;
+        autoSending = false;
+        if (handler != null) handler.removeCallbacksAndMessages(null);
+
+        String path = getSharedPreferences("krix", MODE_PRIVATE)
+                .getString("path", "/storage/emulated/0/MIUI/untitled.txt");
+
+        try {
+            File file = new File(path);
+            if (!file.exists()) {
+                Toast.makeText(this, "File nahi mili: " + path, Toast.LENGTH_SHORT).show();
+                updateStatus("TXT: File missing");
+                return;
+            }
+            BufferedReader br = new BufferedReader(new FileReader(file));
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (!line.trim().isEmpty()) lines.add(line);
+            }
+            br.close();
+            updateStatus("TXT: " + lines.size() + " msgs loaded");
+            Toast.makeText(this, lines.size() + " messages loaded!", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "File read error", Toast.LENGTH_SHORT).show();
+            updateStatus("TXT: Error");
         }
-    }
-
-    private fun refreshKeyLabels() {
-        val allRows = listOf(
-            if (isNumberMode) row1Numbers else row1Letters,
-            if (isNumberMode) row2Numbers else row2Letters,
-            if (isNumberMode) row3Numbers else row3Letters
-        )
-        val flat = allRows.flatten()
-        for (i in 0 until minOf(letterButtons.size, flat.size)) {
-            letterButtons[i].text = currentTextForKey(flat[i])
-        }
-        btnShift?.setBackgroundColor(
-            Color.parseColor(if (isShifted) "#2563EB" else "#27272A")
-        )
-    }
-
-    private fun currentTextForKey(base: String): String {
-        if (isNumberMode) return base
-        return if (isShifted) base.uppercase() else base.lowercase()
-    }
-
-    private fun handleSpacePress() {
-        val ic = currentInputConnection ?: return
-        if (messageQueue.isNotEmpty()) {
-            val nextMsg = messageQueue.removeFirst()
-            ic.commitText(nextMsg, 1)
-            sendEnterOrAction()
-            updateStatusText()
-        } else {
-            ic.commitText(" ", 1)
-        }
-    }
-
-    private fun sendEnterOrAction() {
-        val ic = currentInputConnection ?: return
-        val editorInfo = currentInputEditorInfo
-        val actionId = editorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0
-        if (actionId != EditorInfo.IME_ACTION_NONE && actionId != EditorInfo.IME_ACTION_UNSPECIFIED) {
-            ic.performEditorAction(actionId)
-        } else {
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-        }
-    }
-
-    private fun updateStatusText() {
-        val count = messageQueue.size
-        tvStatus?.text = if (count > 0) {
-            "TXT: $count bache (Space = Next+Send)"
-        } else {
-            "TXT: 0 msgs (Normal Space)"
-        }
-    }
-
-    private fun dpToPx(dp: Int): Int {
-        return (dp * resources.displayMetrics.density).toInt()
     }
 }
