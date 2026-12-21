@@ -31,12 +31,10 @@ class TxtAutoKeyboardService : InputMethodService() {
         val btnClear = root.findViewById<Button>(R.id.btn_clear_txt)
         tvStatus = root.findViewById(R.id.tv_status)
 
-        // TXT फाइल लोड करना
         btnTxt.setOnClickListener {
             loadTxtFile()
         }
 
-        // Clear बटन
         btnClear.setOnClickListener {
             lines.clear()
             currentIndex = 0
@@ -46,11 +44,14 @@ class TxtAutoKeyboardService : InputMethodService() {
             Toast.makeText(this, "TXT Clear ho gaya!", Toast.LENGTH_SHORT).show()
         }
 
-        // Space Long Press = Start / Stop Auto-Send
         btnSpace?.setOnLongClickListener {
             if (lines.isEmpty()) {
-                Toast.makeText(this, "Pehle TXT file load karo!", Toast.LENGTH_SHORT).show()
-                return@setOnLongClickListener true
+                if (pendingQueue.isNotEmpty()) {
+                    lines.addAll(pendingQueue)
+                } else {
+                    Toast.makeText(this, "Pehle TXT file load karo!", Toast.LENGTH_SHORT).show()
+                    return@setOnLongClickListener true
+                }
             }
 
             if (!autoSending) {
@@ -67,7 +68,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             true
         }
 
-        // छोटा टैप = normal space
         btnSpace?.setOnClickListener {
             if (!autoSending) {
                 currentInputConnection?.commitText(" ", 1)
@@ -124,6 +124,13 @@ class TxtAutoKeyboardService : InputMethodService() {
         autoSending = false
         handler.removeCallbacksAndMessages(null)
 
+        if (pendingQueue.isNotEmpty()) {
+            lines.addAll(pendingQueue)
+            updateStatus("TXT: ${lines.size} msgs loaded")
+            Toast.makeText(this, "${lines.size} messages loaded!", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         val path = getSharedPreferences("krix", MODE_PRIVATE)
             .getString("path", "/storage/emulated/0/MIUI/untitled.txt")
 
@@ -147,5 +154,15 @@ class TxtAutoKeyboardService : InputMethodService() {
             Toast.makeText(this, "File read error", Toast.LENGTH_SHORT).show()
             updateStatus("TXT: Error")
         }
+    }
+
+    companion object {
+        private var pendingQueue: List<String> = emptyList()
+
+        fun replaceQueue(newLines: List<String>) {
+            pendingQueue = newLines
+        }
+
+        fun getQueue(): List<String> = pendingQueue
     }
 }
