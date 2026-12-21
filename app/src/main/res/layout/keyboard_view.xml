@@ -6,7 +6,7 @@
     android:orientation="vertical"
     android:padding="5dp">
 
-    <!-- Top TXT Queue & Quick Actions Bar -->
+    <!-- Top Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="36dp"
@@ -47,7 +47,7 @@
             android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- Row 1: Q W E R T Y U I O P -->
+    <!-- Row 1 -->
     <LinearLayout
         android:id="@+id/row_qwerty_1"
         android:layout_width="match_parent"
@@ -55,7 +55,7 @@
         android:layout_marginTop="2dp"
         android:orientation="horizontal" />
 
-    <!-- Row 2: A S D F G H J K L -->
+    <!-- Row 2 -->
     <LinearLayout
         android:id="@+id/row_qwerty_2"
         android:layout_width="match_parent"
@@ -64,7 +64,7 @@
         android:paddingHorizontal="12dp"
         android:orientation="horizontal" />
 
-    <!-- Row 3: SHIFT + Z X C V B N M + DEL -->
+    <!-- Row 3 -->
     <LinearLayout
         android:id="@+id/row_qwerty_3"
         android:layout_width="match_parent"
@@ -102,7 +102,7 @@
             android:textSize="15sp" />
     </LinearLayout>
 
-    <!-- Row 4: 123 + SPACE + ENTER -->
+    <!-- Row 4 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -115,7 +115,7 @@
             android:layout_height="46dp"
             android:backgroundTint="#27272A"
             android:padding="0dp"
-            android:text="?123"
+            android:text="123"
             android:textColor="#FFFFFF"
             android:textSize="12sp" />
 
