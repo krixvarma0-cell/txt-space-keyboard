@@ -113,3 +113,32 @@
             android:id="@+id/btn_num_toggle"
             android:layout_width="54dp"
             android:layout_height="46dp"
+            android:backgroundTint="#27272A"
+            android:padding="0dp"
+            android:text="?123"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_space"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_marginHorizontal="6dp"
+            android:layout_weight="1"
+            android:backgroundTint="#3F3F46"
+            android:text="Space"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_enter"
+            android:layout_width="54dp"
+            android:layout_height="46dp"
+            android:backgroundTint="#2563EB"
+            android:padding="0dp"
+            android:text="↵"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp" />
+    </LinearLayout>
+
+</LinearLayout>
