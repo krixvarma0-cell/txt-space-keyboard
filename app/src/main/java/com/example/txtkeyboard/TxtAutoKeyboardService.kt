@@ -3,9 +3,11 @@ package com.example.txtkeyboard
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.io.BufferedReader
@@ -18,10 +20,14 @@ class TxtAutoKeyboardService : InputMethodService() {
     private val lines = ArrayList<String>()
     private var currentIndex = 0
     private var autoSending = false
+    private var isShift = false
     private val handler = Handler(Looper.getMainLooper())
     private var sendRunnable: Runnable? = null
     private var tvStatus: TextView? = null
     private var btnSpace: Button? = null
+    private var row1: LinearLayout? = null
+    private var row2: LinearLayout? = null
+    private var row3: LinearLayout? = null
 
     override fun onCreateInputView(): View {
         val root = layoutInflater.inflate(R.layout.keyboard_view, null)
@@ -30,6 +36,34 @@ class TxtAutoKeyboardService : InputMethodService() {
         btnSpace = root.findViewById(R.id.btn_space)
         val btnClear = root.findViewById<Button>(R.id.btn_clear_txt)
         tvStatus = root.findViewById(R.id.tv_status)
+        row1 = root.findViewById(R.id.row_qwerty_1)
+        row2 = root.findViewById(R.id.row_qwerty_2)
+        row3 = root.findViewById(R.id.row_z_to_m)
+
+        val btnShift = root.findViewById<Button>(R.id.btn_shift)
+        val btnBack = root.findViewById<Button>(R.id.btn_backspace)
+        val btnEnter = root.findViewById<Button>(R.id.btn_enter)
+        val btnNum = root.findViewById<Button>(R.id.btn_num_toggle)
+
+        // पूरा A-Z कीबोर्ड बनाओ
+        buildKeyboard()
+
+        btnShift?.setOnClickListener {
+            isShift = !isShift
+            buildKeyboard()
+        }
+
+        btnBack?.setOnClickListener {
+            currentInputConnection?.deleteSurroundingText(1, 0)
+        }
+
+        btnEnter?.setOnClickListener {
+            currentInputConnection?.performEditorAction(EditorInfo.IME_ACTION_SEND)
+        }
+
+        btnNum?.setOnClickListener {
+            // TODO: numbers layout
+        }
 
         btnTxt.setOnClickListener {
             loadTxtFile()
@@ -41,15 +75,15 @@ class TxtAutoKeyboardService : InputMethodService() {
             autoSending = false
             handler.removeCallbacksAndMessages(null)
             updateStatus("TXT: 0 msgs")
-            Toast.makeText(this, "TXT Clear ho gaya!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "TXT Clear!", Toast.LENGTH_SHORT).show()
         }
 
+        // Space Long Press = Start/Stop Auto Type + Send
         btnSpace?.setOnLongClickListener {
             if (lines.isEmpty()) {
-                if (pendingQueue.isNotEmpty()) {
-                    lines.addAll(pendingQueue)
-                } else {
-                    Toast.makeText(this, "Pehle TXT file load karo!", Toast.LENGTH_SHORT).show()
+                if (pendingQueue.isNotEmpty()) lines.addAll(pendingQueue)
+                else {
+                    Toast.makeText(this, "Pehle TXT load karo!", Toast.LENGTH_SHORT).show()
                     return@setOnLongClickListener true
                 }
             }
@@ -58,7 +92,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                 autoSending = true
                 if (currentIndex >= lines.size) currentIndex = 0
                 Toast.makeText(this, "Auto-Send START!", Toast.LENGTH_SHORT).show()
-                startAutoSend()
+                startAutoTypeAndSend()
             } else {
                 autoSending = false
                 handler.removeCallbacksAndMessages(null)
@@ -77,7 +111,46 @@ class TxtAutoKeyboardService : InputMethodService() {
         return root
     }
 
-    private fun startAutoSend() {
+    // A-Z कीबोर्ड बनाना
+    private fun buildKeyboard() {
+        row1?.removeAllViews()
+        row2?.removeAllViews()
+        row3?.removeAllViews()
+
+        val row1Chars = "qwertyuiop"
+        val row2Chars = "asdfghjkl"
+        val row3Chars = "zxcvbnm"
+
+        fun addKeys(row: LinearLayout?, chars: String) {
+            row?.let {
+                for (c in chars) {
+                    val b = Button(this)
+                    val txt = if (isShift) c.uppercase() else c.toString()
+                    b.text = txt
+                    b.textSize = 16f
+                    b.setPadding(0, 0, 0, 0)
+                    b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                        setMargins(2, 0, 2, 0)
+                    }
+                    b.setOnClickListener {
+                        currentInputConnection?.commitText(txt, 1)
+                        if (isShift) {
+                            isShift = false
+                            buildKeyboard()
+                        }
+                    }
+                    it.addView(b)
+                }
+            }
+        }
+
+        addKeys(row1, row1Chars)
+        addKeys(row2, row2Chars)
+        addKeys(row3, row3Chars)
+    }
+
+    // एक-एक अक्षर टाइप करके फिर सेंड करना
+    private fun startAutoTypeAndSend() {
         sendRunnable?.let { handler.removeCallbacks(it) }
 
         sendRunnable = object : Runnable {
@@ -95,23 +168,39 @@ class TxtAutoKeyboardService : InputMethodService() {
                 currentIndex++
                 updateStatus("TXT: ${lines.size - currentIndex} bache...")
 
-                val ic = currentInputConnection
-                if (ic != null) {
-                    ic.deleteSurroundingText(1000, 1000)
-                    ic.commitText(msg, 1)
-
-                    handler.postDelayed({
-                        if (autoSending) {
-                            ic.performEditorAction(EditorInfo.IME_ACTION_SEND)
-                        }
-                    }, 200)
-                }
-
-                handler.postDelayed(this, 1500)
+                typeMessageCharByChar(msg)
             }
         }
 
         handler.post(sendRunnable!!)
+    }
+
+    // Typewriter effect: एक-एक अक्षर
+    private fun typeMessageCharByChar(msg: String) {
+        val ic = currentInputConnection ?: return
+        var charIndex = 0
+
+        val charRunnable = object : Runnable {
+            override fun run() {
+                if (!autoSending) return
+                if (charIndex < msg.length) {
+                    ic.commitText(msg[charIndex].toString(), 1)
+                    charIndex++
+                    handler.postDelayed(this, 50) // हर अक्षर के बीच 50ms
+                } else {
+                    // पूरा मैसेज टाइप हो गया, अब सेंड करो
+                    handler.postDelayed({
+                        if (autoSending) {
+                            ic.performEditorAction(EditorInfo.IME_ACTION_SEND)
+                            // अगली लाइन के लिए 1.5s बाद
+                            handler.postDelayed(sendRunnable!!, 1500)
+                        }
+                    }, 300)
+                }
+            }
+        }
+
+        handler.post(charRunnable)
     }
 
     private fun updateStatus(text: String) {
