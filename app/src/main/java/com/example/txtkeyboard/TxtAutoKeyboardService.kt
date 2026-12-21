@@ -1,6 +1,7 @@
 package com.example.txtkeyboard
 
-import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
@@ -64,13 +65,9 @@ class TxtAutoKeyboardService : InputMethodService() {
             currentInputConnection?.performEditorAction(EditorInfo.IME_ACTION_SEND)
         }
 
-        btnNum?.setOnClickListener {
-            // optional numbers layout
-        }
+        btnNum?.setOnClickListener { }
 
-        btnTxt.setOnClickListener {
-            loadTxtFile()
-        }
+        btnTxt.setOnClickListener { loadTxtFile() }
 
         btnClear.setOnClickListener {
             lines.clear()
@@ -93,21 +90,17 @@ class TxtAutoKeyboardService : InputMethodService() {
             if (!autoSending) {
                 autoSending = true
                 if (currentIndex >= lines.size) currentIndex = 0
-                Toast.makeText(this, "Auto-Send START!", Toast.LENGTH_SHORT).show()
                 startAutoTypeAndSend()
             } else {
                 autoSending = false
                 handler.removeCallbacksAndMessages(null)
                 updateStatus("TXT: ${lines.size - currentIndex} bache (STOPPED)")
-                Toast.makeText(this, "Auto-Send STOP!", Toast.LENGTH_SHORT).show()
             }
             true
         }
 
         btnSpace?.setOnClickListener {
-            if (!autoSending) {
-                currentInputConnection?.commitText(" ", 1)
-            }
+            if (!autoSending) currentInputConnection?.commitText(" ", 1)
         }
 
         return root
@@ -129,10 +122,12 @@ class TxtAutoKeyboardService : InputMethodService() {
                     val b = Button(this)
                     val txt = if (isShift) c.uppercase() else c.toString()
                     b.text = txt
-                    b.textSize = 16f
+                    b.textSize = 20f
+                    b.setTextColor(Color.WHITE)
                     b.setPadding(0, 0, 0, 0)
+                    b.background = getDrawable(R.drawable.key_bg)
                     b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                        setMargins(2, 0, 2, 0)
+                        setMargins(3, 0, 3, 0)
                     }
                     b.setOnClickListener {
                         currentInputConnection?.commitText(txt, 1)
@@ -152,35 +147,35 @@ class TxtAutoKeyboardService : InputMethodService() {
         addKeys(row3, row3Chars)
     }
 
-    // अक्षर के बटन को दबने जैसा एनिमेशन + रंग बदलना
     private fun animateKey(c: Char) {
         val b = keyButtons[c.lowercaseChar()] ?: return
 
-        val down = TranslateAnimation(0f, 0f, 0f, 12f)
-        down.duration = 70
+        val down = TranslateAnimation(0f, 0f, 0f, 10f).apply { duration = 60 }
+        val up = TranslateAnimation(0f, 0f, 10f, 0f).apply {
+            duration = 60
+            startOffset = 60
+        }
+        val set = AnimationSet(true).apply {
+            addAnimation(down)
+            addAnimation(up)
+            duration = 120
+        }
 
-        val up = TranslateAnimation(0f, 0f, 12f, 0f)
-        up.duration = 70
-        up.startOffset = 70
+        val originalBg = b.background
 
-        val set = AnimationSet(true)
-        set.addAnimation(down)
-        set.addAnimation(up)
-        set.duration = 140
-
-        val originalColor = b.backgroundTintList
-        val originalTextColor = b.currentTextColor
-
-        b.backgroundTintList = ColorStateList.valueOf(0xFF2563EB.toInt())
-        b.setTextColor(0xFFFFFFFF.toInt())
+        val pressed = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 8f * resources.displayMetrics.density
+            setColor(0xFF2563EB.toInt())
+        }
+        b.background = pressed
 
         b.startAnimation(set)
 
         handler.postDelayed({
             b.clearAnimation()
-            b.backgroundTintList = originalColor
-            b.setTextColor(originalTextColor)
-        }, 140)
+            b.background = originalBg
+        }, 120)
     }
 
     private fun startAutoTypeAndSend() {
@@ -189,18 +184,14 @@ class TxtAutoKeyboardService : InputMethodService() {
         sendRunnable = object : Runnable {
             override fun run() {
                 if (!autoSending) return
-
                 if (currentIndex >= lines.size) {
                     autoSending = false
                     updateStatus("TXT: 0 bache (DONE)")
-                    Toast.makeText(this@TxtAutoKeyboardService, "Saare messages bhej diye!", Toast.LENGTH_SHORT).show()
                     return
                 }
-
                 val msg = lines[currentIndex]
                 currentIndex++
                 updateStatus("TXT: ${lines.size - currentIndex} bache...")
-
                 typeMessageCharByChar(msg)
             }
         }
@@ -211,19 +202,18 @@ class TxtAutoKeyboardService : InputMethodService() {
     private fun typeMessageCharByChar(msg: String) {
         val ic = currentInputConnection ?: return
         var charIndex = 0
+        val delayMs = getSharedPreferences("krix", MODE_PRIVATE).getInt("speed_ms", 80)
 
         val charRunnable = object : Runnable {
             override fun run() {
                 if (!autoSending) return
-
                 if (charIndex < msg.length) {
                     val ch = msg[charIndex]
                     ic.commitText(ch.toString(), 1)
-                    animateKey(ch)   // बटन दबेगा-हिलेगा
+                    animateKey(ch)
                     charIndex++
-                    handler.postDelayed(this, 80)  // हर अक्षर के बीच 80ms
+                    handler.postDelayed(this, delayMs.toLong())
                 } else {
-                    // पूरा मैसेज टाइप हो गया — अब सेंड
                     handler.postDelayed({
                         if (autoSending) {
                             ic.performEditorAction(EditorInfo.IME_ACTION_SEND)
@@ -250,7 +240,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         if (pendingQueue.isNotEmpty()) {
             lines.addAll(pendingQueue)
             updateStatus("TXT: ${lines.size} msgs loaded")
-            Toast.makeText(this, "${lines.size} messages loaded!", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -260,7 +249,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         try {
             val file = File(path)
             if (!file.exists()) {
-                Toast.makeText(this, "File nahi mili: $path", Toast.LENGTH_SHORT).show()
                 updateStatus("TXT: File missing")
                 return
             }
@@ -272,9 +260,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             }
             br.close()
             updateStatus("TXT: ${lines.size} msgs loaded")
-            Toast.makeText(this, "${lines.size} messages loaded!", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "File read error", Toast.LENGTH_SHORT).show()
             updateStatus("TXT: Error")
         }
     }
