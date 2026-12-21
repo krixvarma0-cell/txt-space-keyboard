@@ -1,10 +1,12 @@
 package com.example.txtkeyboard
 
+import android.content.res.ColorStateList
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.View
+import android.view.animation.AnimationSet
+import android.view.animation.TranslateAnimation
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
@@ -14,6 +16,7 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.FileReader
 import java.util.ArrayList
+import java.util.HashMap
 
 class TxtAutoKeyboardService : InputMethodService() {
 
@@ -28,6 +31,7 @@ class TxtAutoKeyboardService : InputMethodService() {
     private var row1: LinearLayout? = null
     private var row2: LinearLayout? = null
     private var row3: LinearLayout? = null
+    private val keyButtons = HashMap<Char, Button>()
 
     override fun onCreateInputView(): View {
         val root = layoutInflater.inflate(R.layout.keyboard_view, null)
@@ -45,7 +49,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         val btnEnter = root.findViewById<Button>(R.id.btn_enter)
         val btnNum = root.findViewById<Button>(R.id.btn_num_toggle)
 
-        // पूरा A-Z कीबोर्ड बनाओ
         buildKeyboard()
 
         btnShift?.setOnClickListener {
@@ -62,7 +65,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         }
 
         btnNum?.setOnClickListener {
-            // TODO: numbers layout
+            // optional numbers layout
         }
 
         btnTxt.setOnClickListener {
@@ -78,7 +81,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             Toast.makeText(this, "TXT Clear!", Toast.LENGTH_SHORT).show()
         }
 
-        // Space Long Press = Start/Stop Auto Type + Send
         btnSpace?.setOnLongClickListener {
             if (lines.isEmpty()) {
                 if (pendingQueue.isNotEmpty()) lines.addAll(pendingQueue)
@@ -111,11 +113,11 @@ class TxtAutoKeyboardService : InputMethodService() {
         return root
     }
 
-    // A-Z कीबोर्ड बनाना
     private fun buildKeyboard() {
         row1?.removeAllViews()
         row2?.removeAllViews()
         row3?.removeAllViews()
+        keyButtons.clear()
 
         val row1Chars = "qwertyuiop"
         val row2Chars = "asdfghjkl"
@@ -140,6 +142,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                         }
                     }
                     it.addView(b)
+                    keyButtons[c] = b
                 }
             }
         }
@@ -149,7 +152,37 @@ class TxtAutoKeyboardService : InputMethodService() {
         addKeys(row3, row3Chars)
     }
 
-    // एक-एक अक्षर टाइप करके फिर सेंड करना
+    // अक्षर के बटन को दबने जैसा एनिमेशन + रंग बदलना
+    private fun animateKey(c: Char) {
+        val b = keyButtons[c.lowercaseChar()] ?: return
+
+        val down = TranslateAnimation(0f, 0f, 0f, 12f)
+        down.duration = 70
+
+        val up = TranslateAnimation(0f, 0f, 12f, 0f)
+        up.duration = 70
+        up.startOffset = 70
+
+        val set = AnimationSet(true)
+        set.addAnimation(down)
+        set.addAnimation(up)
+        set.duration = 140
+
+        val originalColor = b.backgroundTintList
+        val originalTextColor = b.currentTextColor
+
+        b.backgroundTintList = ColorStateList.valueOf(0xFF2563EB.toInt())
+        b.setTextColor(0xFFFFFFFF.toInt())
+
+        b.startAnimation(set)
+
+        handler.postDelayed({
+            b.clearAnimation()
+            b.backgroundTintList = originalColor
+            b.setTextColor(originalTextColor)
+        }, 140)
+    }
+
     private fun startAutoTypeAndSend() {
         sendRunnable?.let { handler.removeCallbacks(it) }
 
@@ -175,7 +208,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         handler.post(sendRunnable!!)
     }
 
-    // Typewriter effect: एक-एक अक्षर
     private fun typeMessageCharByChar(msg: String) {
         val ic = currentInputConnection ?: return
         var charIndex = 0
@@ -183,19 +215,21 @@ class TxtAutoKeyboardService : InputMethodService() {
         val charRunnable = object : Runnable {
             override fun run() {
                 if (!autoSending) return
+
                 if (charIndex < msg.length) {
-                    ic.commitText(msg[charIndex].toString(), 1)
+                    val ch = msg[charIndex]
+                    ic.commitText(ch.toString(), 1)
+                    animateKey(ch)   // बटन दबेगा-हिलेगा
                     charIndex++
-                    handler.postDelayed(this, 50) // हर अक्षर के बीच 50ms
+                    handler.postDelayed(this, 80)  // हर अक्षर के बीच 80ms
                 } else {
-                    // पूरा मैसेज टाइप हो गया, अब सेंड करो
+                    // पूरा मैसेज टाइप हो गया — अब सेंड
                     handler.postDelayed({
                         if (autoSending) {
                             ic.performEditorAction(EditorInfo.IME_ACTION_SEND)
-                            // अगली लाइन के लिए 1.5s बाद
                             handler.postDelayed(sendRunnable!!, 1500)
                         }
-                    }, 300)
+                    }, 500)
                 }
             }
         }
