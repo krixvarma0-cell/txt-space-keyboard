@@ -1,14 +1,16 @@
 package com.example.txtkeyboard
 
-import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.inputmethodservice.InputMethodService
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -16,7 +18,6 @@ import android.view.animation.AnimationSet
 import android.view.animation.ScaleAnimation
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -41,15 +42,20 @@ class TxtAutoKeyboardService : InputMethodService() {
     private var row3: LinearLayout? = null
     private val keyButtons = HashMap<Char, Button>()
 
+    // Approval states
+    private var showingKeyEntry = false
+    private var enteredKey = ""
+    private var tvKeyDisplay: TextView? = null
+
     override fun onCreateInputView(): View {
-        // 🔒 1. Approval Check (नया जोड़ा गया)
+        // 🔒 1. Approval Check
         val approved = getSharedPreferences("krix", MODE_PRIVATE)
             .getBoolean("approved", false)
         if (!approved) {
-            return showLockScreen()
+            return if (showingKeyEntry) showKeyEntryScreen() else showLockScreen()
         }
 
-        // ✅ 2. आपका पुराना कीबोर्ड कोड
+        // ✅ 2. Approved hone ke baad aapka normal keyboard
         val root = layoutInflater.inflate(R.layout.keyboard_view, null)
 
         val btnTxt = root.findViewById<Button>(R.id.btn_upload_txt)
@@ -123,7 +129,6 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     // ================= 🔒 APPROVAL SYSTEM START =================
 
-    // फोन का 4 अंकों का कोड
     private fun getDeviceCode(): String {
         val id = Settings.Secure.getString(
             contentResolver,
@@ -133,14 +138,20 @@ class TxtAutoKeyboardService : InputMethodService() {
         return String.format("%04d", num)
     }
 
-    // Key बनाने का फॉर्मूला: Code × 3 + 5050 (आखिरी 4 अंक)
+    // Key Formula: Code × 3 + 5050 -> last 4 digits
     private fun makeKey(code: String): String {
         val n = code.toIntOrNull() ?: 0
         val keyNum = (n * 3 + 5050) % 10000
         return String.format("%04d", keyNum)
     }
 
-    // Lock स्क्रीन
+    private fun copyToClipboard(label: String, text: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        Toast.makeText(this, "📋 Copied: $text", Toast.LENGTH_SHORT).show()
+    }
+
+    // Lock Screen (Code Copy + WhatsApp + Key Button)
     private fun showLockScreen(): View {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -148,9 +159,9 @@ class TxtAutoKeyboardService : InputMethodService() {
             setBackgroundColor(Color.BLACK)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                600
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setPadding(30, 30, 30, 30)
+            setPadding(24, 24, 24, 24)
         }
 
         val code = getDeviceCode()
@@ -160,15 +171,19 @@ class TxtAutoKeyboardService : InputMethodService() {
             setTextColor(Color.WHITE)
             textSize = 20f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 15)
+            setPadding(0, 0, 0, 10)
         }
 
         val tvCode = TextView(this).apply {
-            text = "Device Code: $code"
+            text = "Device Code: $code  (Tap to Copy)"
             setTextColor(Color.YELLOW)
-            textSize = 22f
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 25)
+            setPadding(0, 8, 0, 12)
+            setOnClickListener {
+                copyToClipboard("Device Code", code)
+            }
         }
 
         val btnWa = Button(this).apply {
@@ -181,60 +196,200 @@ class TxtAutoKeyboardService : InputMethodService() {
                 try {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                         setPackage("com.whatsapp")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     startActivity(intent)
                 } catch (e: Exception) {
                     try {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                             setPackage("com.whatsapp.w4b")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         startActivity(intent)
                     } catch (e2: Exception) {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        val fallback = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(fallback)
                     }
                 }
             }
         }
 
+        val btnCopy = Button(this).apply {
+            text = "📋 Device Code कॉपी करें"
+            setOnClickListener {
+                copyToClipboard("Device Code", code)
+            }
+        }
+
         val btnKey = Button(this).apply {
             text = "🔑 Approval Key डालो"
-            setOnClickListener { askKey(code) }
+            setOnClickListener {
+                enteredKey = ""
+                showingKeyEntry = true
+                setInputView(onCreateInputView())
+            }
         }
 
         layout.addView(tvTitle)
         layout.addView(tvCode)
         layout.addView(btnWa)
+        layout.addView(btnCopy)
         layout.addView(btnKey)
         return layout
     }
 
-    // Key पूछने और चेक करने का डायलॉग
-    private fun askKey(code: String) {
-        val input = EditText(this).apply {
-            hint = "4 अंकों की Key"
-            inputType = InputType.TYPE_CLASS_NUMBER
+    // Inline Keypad Screen (बिना Dialog, सीधे कीबोर्ड के अंदर)
+    private fun showKeyEntryScreen(): View {
+        val code = getDeviceCode()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setPadding(16, 12, 16, 12)
         }
 
-        AlertDialog.Builder(this)
-            .setTitle("Approval Key डालें")
-            .setView(input)
-            .setPositiveButton("Verify") { _, _ ->
-                val userKey = input.text.toString().trim()
-                val realKey = makeKey(code)
+        val tvTitle = TextView(this).apply {
+            text = "🔑 Approval Key डालें (Code: $code)"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            gravity = Gravity.CENTER
+        }
 
-                if (userKey == realKey) {
+        tvKeyDisplay = TextView(this).apply {
+            text = "• • • •"
+            setTextColor(Color.CYAN)
+            textSize = 24f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 8)
+        }
+
+        root.addView(tvTitle)
+        root.addView(tvKeyDisplay)
+
+        // 0-9 Keypad rows
+        val keypadRows = listOf(
+            listOf("1", "2", "3"),
+            listOf("4", "5", "6"),
+            listOf("7", "8", "9"),
+            listOf("PASTE", "0", "DEL")
+        )
+
+        for (rowKeys in keypadRows) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+                ).apply { setMargins(0, 3, 0, 3) }
+            }
+
+            for (k in rowKeys) {
+                val b = Button(this).apply {
+                    text = k
+                    textSize = 16f
+                    setTextColor(Color.WHITE)
+                    background = getDrawable(R.drawable.key_bg)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                        setMargins(3, 0, 3, 0)
+                    }
+                    setOnClickListener {
+                        when (k) {
+                            "DEL" -> {
+                                if (enteredKey.isNotEmpty()) {
+                                    enteredKey = enteredKey.dropLast(1)
+                                    updateKeyDisplay()
+                                }
+                            }
+                            "PASTE" -> {
+                                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val pasted = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""
+                                val digits = pasted.filter { it.isDigit() }.take(4)
+                                if (digits.isNotEmpty()) {
+                                    enteredKey = digits
+                                    updateKeyDisplay()
+                                }
+                            }
+                            else -> {
+                                if (enteredKey.length < 4) {
+                                    enteredKey += k
+                                    updateKeyDisplay()
+                                }
+                            }
+                        }
+                    }
+                }
+                row.addView(b)
+            }
+            root.addView(row)
+        }
+
+        // Verify / Back buttons
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+            ).apply { setMargins(0, 6, 0, 0) }
+        }
+
+        val btnBack = Button(this).apply {
+            text = "⬅ Back"
+            setTextColor(Color.WHITE)
+            background = getDrawable(R.drawable.key_bg)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                setMargins(3, 0, 3, 0)
+            }
+            setOnClickListener {
+                showingKeyEntry = false
+                setInputView(onCreateInputView())
+            }
+        }
+
+        val btnVerify = Button(this).apply {
+            text = "✅ Verify करें"
+            setTextColor(Color.WHITE)
+            background = getDrawable(R.drawable.key_bg)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                setMargins(3, 0, 3, 0)
+            }
+            setOnClickListener {
+                val realKey = makeKey(code)
+                if (enteredKey.trim() == realKey) {
                     getSharedPreferences("krix", MODE_PRIVATE)
                         .edit().putBoolean("approved", true).apply()
-                    Toast.makeText(this, "✅ Approved! अब Keyboard चालू है", Toast.LENGTH_LONG).show()
+                    showingKeyEntry = false
+                    Toast.makeText(this@TxtAutoKeyboardService, "✅ Approved! अब Keyboard चालू है", Toast.LENGTH_LONG).show()
                     handler.postDelayed({
                         setInputView(onCreateInputView())
-                    }, 300)
+                    }, 200)
                 } else {
-                    Toast.makeText(this, "❌ गलत Key!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@TxtAutoKeyboardService, "❌ गलत Key! सही Key डालें", Toast.LENGTH_SHORT).show()
+                    enteredKey = ""
+                    updateKeyDisplay()
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
+
+        actionRow.addView(btnBack)
+        actionRow.addView(btnVerify)
+        root.addView(actionRow)
+
+        return root
+    }
+
+    private fun updateKeyDisplay() {
+        val padded = enteredKey.padEnd(4, '•').toCharArray().joinToString(" ")
+        tvKeyDisplay?.text = padded
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 
     // ================= 🔒 APPROVAL SYSTEM END =================
@@ -280,7 +435,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         addKeys(row3, row3Chars)
     }
 
-    // सिर्फ दबने जैसा scale एनिमेशन — रंग नहीं बदलेगा
     private fun animateKey(c: Char) {
         val b = keyButtons[c.lowercaseChar()] ?: return
 
