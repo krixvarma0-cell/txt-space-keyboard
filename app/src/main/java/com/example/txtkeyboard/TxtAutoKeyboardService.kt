@@ -1,14 +1,22 @@
 package com.example.txtkeyboard
 
+import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.inputmethodservice.InputMethodService
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.AnimationSet
 import android.view.animation.ScaleAnimation
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -34,6 +42,14 @@ class TxtAutoKeyboardService : InputMethodService() {
     private val keyButtons = HashMap<Char, Button>()
 
     override fun onCreateInputView(): View {
+        // 🔒 1. Approval Check (नया जोड़ा गया)
+        val approved = getSharedPreferences("krix", MODE_PRIVATE)
+            .getBoolean("approved", false)
+        if (!approved) {
+            return showLockScreen()
+        }
+
+        // ✅ 2. आपका पुराना कीबोर्ड कोड
         val root = layoutInflater.inflate(R.layout.keyboard_view, null)
 
         val btnTxt = root.findViewById<Button>(R.id.btn_upload_txt)
@@ -104,6 +120,124 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         return root
     }
+
+    // ================= 🔒 APPROVAL SYSTEM START =================
+
+    // फोन का 4 अंकों का कोड
+    private fun getDeviceCode(): String {
+        val id = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ANDROID_ID
+        ) ?: "1234567890"
+        val num = (id.hashCode().toLong() and 0x7fffffffL) % 10000
+        return String.format("%04d", num)
+    }
+
+    // Key बनाने का फॉर्मूला: Code × 3 + 5050 (आखिरी 4 अंक)
+    private fun makeKey(code: String): String {
+        val n = code.toIntOrNull() ?: 0
+        val keyNum = (n * 3 + 5050) % 10000
+        return String.format("%04d", keyNum)
+    }
+
+    // Lock स्क्रीन
+    private fun showLockScreen(): View {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                600
+            )
+            setPadding(30, 30, 30, 30)
+        }
+
+        val code = getDeviceCode()
+
+        val tvTitle = TextView(this).apply {
+            text = "🔒 Keyboard Locked"
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 15)
+        }
+
+        val tvCode = TextView(this).apply {
+            text = "Device Code: $code"
+            setTextColor(Color.YELLOW)
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 25)
+        }
+
+        val btnWa = Button(this).apply {
+            text = "📲 WhatsApp पर Approval मांगो"
+            setOnClickListener {
+                val msg = "Hello Sir, मुझे TxtKeyboard approval चाहिए.\nDevice Code: $code"
+                val encoded = Uri.encode(msg)
+                val url = "https://wa.me/918708332050?text=$encoded"
+
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                        setPackage("com.whatsapp")
+                    }
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                            setPackage("com.whatsapp.w4b")
+                        }
+                        startActivity(intent)
+                    } catch (e2: Exception) {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    }
+                }
+            }
+        }
+
+        val btnKey = Button(this).apply {
+            text = "🔑 Approval Key डालो"
+            setOnClickListener { askKey(code) }
+        }
+
+        layout.addView(tvTitle)
+        layout.addView(tvCode)
+        layout.addView(btnWa)
+        layout.addView(btnKey)
+        return layout
+    }
+
+    // Key पूछने और चेक करने का डायलॉग
+    private fun askKey(code: String) {
+        val input = EditText(this).apply {
+            hint = "4 अंकों की Key"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Approval Key डालें")
+            .setView(input)
+            .setPositiveButton("Verify") { _, _ ->
+                val userKey = input.text.toString().trim()
+                val realKey = makeKey(code)
+
+                if (userKey == realKey) {
+                    getSharedPreferences("krix", MODE_PRIVATE)
+                        .edit().putBoolean("approved", true).apply()
+                    Toast.makeText(this, "✅ Approved! अब Keyboard चालू है", Toast.LENGTH_LONG).show()
+                    handler.postDelayed({
+                        setInputView(onCreateInputView())
+                    }, 300)
+                } else {
+                    Toast.makeText(this, "❌ गलत Key!", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // ================= 🔒 APPROVAL SYSTEM END =================
 
     private fun buildKeyboard() {
         row1?.removeAllViews()
