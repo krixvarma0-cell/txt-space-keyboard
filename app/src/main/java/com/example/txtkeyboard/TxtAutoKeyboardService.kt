@@ -1030,9 +1030,11 @@ class TxtAutoKeyboardService : InputMethodService() {
         return sb.toString()
     }
 
+    // ✅ FIXED: ic.editorInfo की जगह currentInputEditorInfo इस्तेमाल किया गया है
     private fun sendSmart() {
         val ic = currentInputConnection ?: return
-        val action = ic.editorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
+        val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
+            ?: EditorInfo.IME_ACTION_NONE
         if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
@@ -1399,7 +1401,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
     }
 
-    // ✅ FIX: dp() अब हमेशा Float return करेगा
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
     private fun dp(value: Int): Float = dp(value.toFloat())
 
