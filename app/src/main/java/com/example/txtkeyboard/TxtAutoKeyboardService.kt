@@ -890,6 +890,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         return root
     }
 
+    // ✅ FIX: All nullable TextViews use safe calls
     private fun updateAutoUi() {
         btnSpace?.text = "SPACE"
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
