@@ -233,7 +233,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             root.addView(numRow)
         }
 
-        // Middle Container (Cached)
+        // Middle Container
         val middleContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -279,8 +279,8 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         btnAuto = createKeyView(
             label = "⚡",
-            bgColor = if (autoSending) theme.accent else spaceBg,
-            textColor = if (autoSending) Color.WHITE else theme.keyText,
+            bgColor = spaceBg,
+            textColor = theme.keyText,
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
             textSizeSp = 17f, weight = 0.85f, lighting = lighting, accent = theme.accent, haptic = haptic
         )
@@ -298,12 +298,12 @@ class TxtAutoKeyboardService : InputMethodService() {
         )
         btnComma.setOnClickListener { commitTextSafe(",") }
 
-        // SPACE Button (Single Tap = Auto Type & Send of Saved TXT)
+        // SPACE Button (Normal "SPACE" label only - No STOP text)
         btnSpace = createKeyView(
-            label = "SPACE • AUTO SEND",
+            label = "SPACE",
             bgColor = spaceBg, textColor = theme.keyText,
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            textSizeSp = 12.5f, weight = 2.9f, lighting = lighting, accent = theme.accent, haptic = haptic
+            textSizeSp = 13f, weight = 2.9f, lighting = lighting, accent = theme.accent, haptic = haptic
         )
         attachSpacebarTouch(btnSpace!!, haptic)
 
@@ -323,7 +323,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         btnEnter.setOnLongClickListener {
             val loop = prefs.getBoolean("loop_mode", false)
             prefs.edit().putBoolean("loop_mode", !loop).apply()
-            Toast.makeText(this, if (!loop) "🔁 Loop Mode ON" else "Loop OFF", Toast.LENGTH_SHORT).show()
             true
         }
 
@@ -499,7 +498,6 @@ class TxtAutoKeyboardService : InputMethodService() {
     private var spaceLastStep = 0
     private var spaceMoved = false
 
-    // SPACE: Single Tap = Auto Type & Send Saved TXT | Swipe Left/Right = Cursor Move
     private fun attachSpacebarTouch(v: TextView, haptic: Boolean) {
         v.setOnTouchListener { view, event ->
             when (event.action) {
@@ -522,7 +520,6 @@ class TxtAutoKeyboardService : InputMethodService() {
                         if (delta != 0) {
                             moveCursor(delta)
                             spaceLastStep = step
-                            btnSpace?.text = if (delta < 0) "◀ कर्सर" else "कर्सर ▶"
                         }
                     }
                     true
@@ -531,10 +528,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                     view.animate().scaleX(1f).scaleY(1f).setDuration(50).start()
                     spaceTouchActive = false
                     if (event.action == MotionEvent.ACTION_UP && !spaceMoved) {
-                        // SPACE CLICK = AUTO TYPE & SEND SAVED TXT
                         toggleAutoSend()
-                    } else {
-                        updateAutoUi()
                     }
                     true
                 }
@@ -727,6 +721,37 @@ class TxtAutoKeyboardService : InputMethodService() {
         return Color.argb(Color.alpha(color), r, g, b)
     }
 
+    // ================= 👆 HUMAN KEY WOBBLE ANIMATION =================
+
+    private fun pressKeyHumanWobble(ch: Char) {
+        val lower = ch.lowercaseChar()
+        val view: TextView? = when {
+            lower in 'a'..'z' -> letterButtons[lower]
+            ch in '0'..'9' -> numButtons[ch]
+            ch == ' ' -> btnSpace
+            else -> null
+        } ?: return
+
+        val tilt = if (Random.nextBoolean()) Random.nextFloat() * 3.5f + 1.5f else -(Random.nextFloat() * 3.5f + 1.5f)
+        view.animate().cancel()
+        view.animate()
+            .scaleX(0.86f)
+            .scaleY(0.86f)
+            .rotation(tilt)
+            .translationY(dp(2.5f))
+            .setDuration(38)
+            .withEndAction {
+                view.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .rotation(0f)
+                    .translationY(0f)
+                    .setDuration(65)
+                    .start()
+            }
+            .start()
+    }
+
     // ================= ⚙️ IN-KEYBOARD STEALTH PANEL =================
 
     private fun showInKeyboardControlPanel(): View {
@@ -744,9 +769,9 @@ class TxtAutoKeyboardService : InputMethodService() {
         }
 
         val header = TextView(this).apply {
-            text = "⚙️ V3.1 (Saved TXT:${getSavedTxtCount()} | AntiBan:${if (prefs.getBoolean("antiban", true)) "ON" else "OFF"} | Loop:${if (prefs.getBoolean("loop_mode", false)) "ON" else "OFF"})"
+            text = "⚙️ Stealth V4 (Saved:${getSavedTxtCount()} | HumanWobble:${if (prefs.getBoolean("human_typo", true)) "ON" else "OFF"} | AntiBan:${if (prefs.getBoolean("antiban", true)) "ON" else "OFF"})"
             setTextColor(theme.accent)
-            textSize = 12f
+            textSize = 11.5f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(6f).toInt())
         }
@@ -763,7 +788,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                 val b = createKeyView(
                     label = label, bgColor = theme.keyBg, textColor = theme.keyText,
                     strokeColor = theme.borderColor, strokePx = dp(1f).toInt(),
-                    cornerPx = dp(8f), textSizeSp = 13f, lighting = 0,
+                    cornerPx = dp(8f), textSizeSp = 12.5f, lighting = 0,
                     accent = theme.accent, haptic = false
                 )
                 b.setOnClickListener { action() }
@@ -789,32 +814,30 @@ class TxtAutoKeyboardService : InputMethodService() {
                     Collections.shuffle(lines)
                     currentIndex = 0
                     saveLinesToDisk(lines)
-                    Toast.makeText(this, "🔀 Shuffled!", Toast.LENGTH_SHORT).show()
                 }
             }
         ))
 
         addGridRow(listOf(
             "⚡ Speed" to {
-                val cur = prefs.getInt("speed_ms", 18)
+                val cur = prefs.getInt("speed_ms", 28)
                 val next = when {
-                    cur <= 8 -> 18
-                    cur <= 22 -> 45
-                    cur <= 55 -> 5
-                    else -> 12
+                    cur <= 20 -> 38
+                    cur <= 45 -> 65
+                    cur <= 80 -> 18
+                    else -> 28
                 }
                 prefs.edit().putInt("speed_ms", next).apply()
-                Toast.makeText(this, "Speed: ${next}ms", Toast.LENGTH_SHORT).show()
+                setInputView(onCreateInputView())
+            },
+            "👆 HumanWobble:${if (prefs.getBoolean("human_typo", true)) "ON" else "OFF"}" to {
+                val cur = prefs.getBoolean("human_typo", true)
+                prefs.edit().putBoolean("human_typo", !cur).apply()
                 setInputView(onCreateInputView())
             },
             "🛡️ AntiBan:${if (prefs.getBoolean("antiban", true)) "ON" else "OFF"}" to {
                 val cur = prefs.getBoolean("antiban", true)
                 prefs.edit().putBoolean("antiban", !cur).apply()
-                setInputView(onCreateInputView())
-            },
-            "🔥 Burst:${if (prefs.getBoolean("burst_mode", false)) "ON" else "OFF"}" to {
-                val cur = prefs.getBoolean("burst_mode", false)
-                prefs.edit().putBoolean("burst_mode", !cur).apply()
                 setInputView(onCreateInputView())
             }
         ))
@@ -825,9 +848,9 @@ class TxtAutoKeyboardService : InputMethodService() {
                 prefs.edit().putBoolean("loop_mode", !cur).apply()
                 setInputView(onCreateInputView())
             },
-            "👻 Jitter:${if (prefs.getBoolean("jitter", true)) "ON" else "OFF"}" to {
-                val cur = prefs.getBoolean("jitter", true)
-                prefs.edit().putBoolean("jitter", !cur).apply()
+            "🔥 Burst:${if (prefs.getBoolean("burst_mode", false)) "ON" else "OFF"}" to {
+                val cur = prefs.getBoolean("burst_mode", false)
+                prefs.edit().putBoolean("burst_mode", !cur).apply()
                 setInputView(onCreateInputView())
             },
             "🎨 Theme" to {
@@ -841,7 +864,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             "🧼 Clear Box" to {
                 currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
                 currentInputConnection?.deleteSurroundingText(1000, 0)
-                Toast.makeText(this, "Input Cleared!", Toast.LENGTH_SHORT).show()
             },
             "🧹 Clear TXT" to {
                 lines.clear(); currentIndex = 0; autoSending = false
@@ -849,7 +871,6 @@ class TxtAutoKeyboardService : InputMethodService() {
                 handler.removeCallbacksAndMessages(null)
                 clearSavedTxt()
                 updateAutoUi()
-                Toast.makeText(this, "Saved TXT Cleared!", Toast.LENGTH_SHORT).show()
                 setInputView(onCreateInputView())
             },
             "🚨 Panic" to {
@@ -871,23 +892,19 @@ class TxtAutoKeyboardService : InputMethodService() {
         return root
     }
 
-    // ================= ⚡ SPACE-TRIGGER AUTO ENGINE =================
+    // ================= ⚡ HIDDEN HUMAN AUTO ENGINE =================
 
+    // ✅ अब SPACE और ⚡ पर कुछ नहीं बदलेगा - हमेशा Normal दिखेगा
     private fun updateAutoUi() {
-        val text = if (autoSending) {
-            "⏹ STOP (${(lines.size - currentIndex).coerceAtLeast(0)} बचे)"
-        } else {
-            "SPACE • AUTO SEND"
-        }
-        btnSpace?.text = text
+        btnSpace?.text = "SPACE"
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
         val keyOpacity = prefs.getInt("key_opacity", 92)
-        val spaceBg = applyAlpha(themes[prefs.getInt("theme_index", 1).coerceIn(0, themes.size - 1)].spaceBg, keyOpacity)
+        val theme = themes[prefs.getInt("theme_index", 1).coerceIn(0, themes.size - 1)]
+        val spaceBg = applyAlpha(theme.spaceBg, keyOpacity)
         btnAuto?.background = buildKeyStateDrawable(
-            if (autoSending) currentAccent else spaceBg,
-            0, Color.TRANSPARENT, dp(10f), 0, currentAccent
+            spaceBg, 0, Color.TRANSPARENT, dp(10f), 0, currentAccent
         )
-        btnAuto?.setTextColor(if (autoSending) Color.WHITE else currentKeyText)
+        btnAuto?.setTextColor(currentKeyText)
     }
 
     private fun toggleAutoSend() {
@@ -908,21 +925,21 @@ class TxtAutoKeyboardService : InputMethodService() {
                 }
             }
             if (lines.isEmpty()) {
-                Toast.makeText(this, "Pehle TXT file load/save karo!", Toast.LENGTH_SHORT).show()
+                // चुपचाप बिना Toast के सिर्फ 1 स्पेस टाइप करेगा
+                commitTextSafe(" ")
                 return
             }
 
             autoSending = true
             if (currentIndex >= lines.size) currentIndex = 0
             if (prefs.getBoolean("shuffle_mode", false)) Collections.shuffle(lines)
-            updateAutoUi()
             startAutoTypeAndSend()
         } else {
+            // बिना किसी STOP मैसेज या Toast के चुपचाप रुक जाएगा
             autoSending = false
             runToken++
             handler.removeCallbacksAndMessages(null)
             updateAutoUi()
-            Toast.makeText(this, "STOPPED (${(lines.size - currentIndex).coerceAtLeast(0)} बचे)", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -943,94 +960,128 @@ class TxtAutoKeyboardService : InputMethodService() {
                     } else {
                         autoSending = false
                         updateAutoUi()
-                        Toast.makeText(this@TxtAutoKeyboardService, "TXT DONE ✅", Toast.LENGTH_SHORT).show()
                         return
                     }
                 }
 
                 val msg = lines[currentIndex]
                 currentIndex++
-                updateAutoUi()
-                typeMessageFast(msg, token)
+                typeMessageHumanSafe(msg, token)
             }
         }
         handler.post(sendRunnable!!)
     }
 
-    private fun typeMessageFast(rawMsg: String, token: Int) {
+    private fun typeMessageHumanSafe(rawMsg: String, token: Int) {
         val ic = currentInputConnection ?: return
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
 
         val burstMode = prefs.getBoolean("burst_mode", false)
-        val jitter = prefs.getBoolean("jitter", true)
+        val humanTypo = prefs.getBoolean("human_typo", true)
         val antiBan = prefs.getBoolean("antiban", true)
         val autoClear = prefs.getBoolean("clear_before_type", true)
-        val baseDelay = prefs.getInt("speed_ms", 18).coerceAtLeast(1)
-        val sendDelay = prefs.getInt("send_delay_ms", 300).coerceAtLeast(100)
+        val baseDelay = prefs.getInt("speed_ms", 28).coerceAtLeast(16)
+        val sendDelay = prefs.getInt("send_delay_ms", 400).coerceAtLeast(150)
 
-        val msg = if (antiBan) injectAntiBan(rawMsg) else rawMsg
+        val msg = if (antiBan) rawMsg + "\u200B\u200C" else rawMsg
 
         if (autoClear) {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_END))
             ic.deleteSurroundingText(1000, 0)
+            handler.postDelayed({
+                if (autoSending && token == runToken) {
+                    typeMessageLoop(ic, msg, baseDelay, humanTypo, burstMode, sendDelay, token)
+                }
+            }, 60)
+            return
         }
 
+        typeMessageLoop(ic, msg, baseDelay, humanTypo, burstMode, sendDelay, token)
+    }
+
+    private fun typeMessageLoop(
+        ic: android.view.inputmethod.InputConnection,
+        msg: String,
+        baseDelay: Int,
+        humanTypo: Boolean,
+        burstMode: Boolean,
+        sendDelay: Int,
+        token: Int
+    ) {
         if (burstMode) {
             ic.commitText(msg, 1)
+            pressKeyHumanWobble(' ')
             handler.postDelayed({
                 if (autoSending && token == runToken) {
                     sendSmart()
                     handler.postDelayed(sendRunnable!!, sendDelay.toLong())
                 }
-            }, 50)
+            }, 80)
             return
         }
 
         var charIndex = 0
+        var typosLeft = if (humanTypo) Random.nextInt(1, 3) else 0
+
         charRunnable?.let { handler.removeCallbacks(it) }
         charRunnable = object : Runnable {
             override fun run() {
                 if (!autoSending || token != runToken) return
+
                 if (charIndex < msg.length) {
                     val ch = msg[charIndex]
-                    ic.commitText(ch.toString(), 1)
-                    charIndex++
-                    var delay = if (jitter && baseDelay > 4) {
-                        (baseDelay + Random.nextInt(-2, 4)).coerceAtLeast(2)
-                    } else baseDelay
-                    if (jitter && (ch == '.' || ch == '!' || ch == '?' || ch == ',')) {
-                        delay += Random.nextInt(60, 160)
+                    val isLetter = ch.isLetter()
+                    val canTypo = humanTypo && typosLeft > 0 && isLetter && charIndex in 2..(msg.length - 2)
+
+                    if (canTypo && Random.nextInt(100) < 14) {
+                        typosLeft--
+                        val wrongChar = ('a' + Random.nextInt(26))
+                        ic.commitText(wrongChar.toString(), 1)
+                        pressKeyHumanWobble(wrongChar)
+
+                        handler.postDelayed({
+                            if (!autoSending || token != runToken) return@postDelayed
+                            ic.deleteSurroundingText(1, 0)
+                            handler.postDelayed({
+                                if (!autoSending || token != runToken) return@postDelayed
+                                ic.commitText(ch.toString(), 1)
+                                pressKeyHumanWobble(ch)
+                                charIndex++
+                                val nextDelay = (baseDelay + Random.nextInt(10, 45)).toLong()
+                                handler.postDelayed(this, nextDelay)
+                            }, 75L)
+                        }, 110L)
+                        return
                     }
+
+                    ic.commitText(ch.toString(), 1)
+                    pressKeyHumanWobble(ch)
+                    charIndex++
+
+                    val delay = if (humanTypo) {
+                        when {
+                            ch == ' ' -> baseDelay + Random.nextInt(35, 85)
+                            ch == ',' || ch == '.' || ch == '!' || ch == '?' -> baseDelay + Random.nextInt(70, 150)
+                            else -> (baseDelay + Random.nextInt(-6, 18)).coerceAtLeast(16)
+                        }
+                    } else baseDelay
+
                     handler.postDelayed(this, delay.toLong())
                 } else {
                     handler.postDelayed({
                         if (autoSending && token == runToken) {
+                            pressKeyHumanWobble(' ')
                             sendSmart()
                             handler.postDelayed(sendRunnable!!, sendDelay.toLong())
                         }
-                    }, 70)
+                    }, 130)
                 }
             }
         }
         handler.post(charRunnable!!)
     }
 
-    private fun injectAntiBan(msg: String): String {
-        val invis = charArrayOf('\u200B', '\u200C', '\u200D', '\uFEFF')
-        val sb = StringBuilder(msg.length + 8)
-        for (ch in msg) {
-            sb.append(ch)
-            if (ch == ' ' && Random.nextInt(4) == 0) {
-                sb.append(invis[Random.nextInt(invis.size)])
-            }
-        }
-        sb.append(invis[Random.nextInt(invis.size)])
-        sb.append(invis[Random.nextInt(invis.size)])
-        return sb.toString()
-    }
-
-    // ✅ FIXED: ic.editorInfo की जगह currentInputEditorInfo इस्तेमाल किया गया है
     private fun sendSmart() {
         val ic = currentInputConnection ?: return
         val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
@@ -1052,7 +1103,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         getSharedPreferences("krix", MODE_PRIVATE).edit().putBoolean("approved", false).apply()
         showingControlPanel = false
         showingKeyEntry = false
-        Toast.makeText(this, "🔒 Stealth Lock Activated!", Toast.LENGTH_SHORT).show()
         setInputView(onCreateInputView())
     }
 
@@ -1067,15 +1117,11 @@ class TxtAutoKeyboardService : InputMethodService() {
         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
         currentInputConnection?.deleteSurroundingText(1000, 0)
         updateAutoUi()
-        Toast.makeText(this, "🚨 PANIC WIPE: All Cleared!", Toast.LENGTH_SHORT).show()
     }
 
     private fun quickPasteFromClipboard() {
         val text = getClipboardText().trim()
-        if (text.isEmpty()) {
-            Toast.makeText(this, "Clipboard खाली है!", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (text.isEmpty()) return
         commitTextSafe(text)
     }
 
@@ -1198,17 +1244,13 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     private fun loadFromClipboard() {
         val text = getClipboardText()
-        if (text.isBlank()) {
-            Toast.makeText(this, "Clipboard खाली है!", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (text.isBlank()) return
         val newLines = text.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
         if (newLines.isEmpty()) return
         lines.clear()
         lines.addAll(newLines)
         currentIndex = 0
         saveLinesToDisk(newLines)
-        Toast.makeText(this, "📋 ${newLines.size} msgs saved!", Toast.LENGTH_SHORT).show()
     }
 
     // ================= 🔒 APPROVAL LOCK SCREEN =================
@@ -1378,7 +1420,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             if (enteredKey.trim() == makeKey(code)) {
                 getSharedPreferences("krix", MODE_PRIVATE).edit().putBoolean("approved", true).apply()
                 showingKeyEntry = false
-                Toast.makeText(this@TxtAutoKeyboardService, "✅ Approved! Unlocked", Toast.LENGTH_SHORT).show()
                 handler.postDelayed({ setInputView(onCreateInputView()) }, 120)
             } else {
                 Toast.makeText(this@TxtAutoKeyboardService, "❌ गलत Key!", Toast.LENGTH_SHORT).show()
