@@ -28,6 +28,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -74,6 +75,9 @@ class TxtAutoKeyboardService : InputMethodService() {
     private var enteredKey = ""
     private var tvKeyDisplay: TextView? = null
 
+    // FIX: गलत टाइप किया गया अक्षर ट्रैक करने के लिए
+    private var lastWrongTypedChar: String? = null
+
     data class ThemeConfig(
         val name: String,
         val bgStart: Int,
@@ -116,11 +120,21 @@ class TxtAutoKeyboardService : InputMethodService() {
             autoSending = false
             runToken++
             handler.removeCallbacksAndMessages(null)
+            cleanupWrongChar()
             updateAutoUi()
         }
     }
 
-    // ================= 🎨 ZERO-LAG AKAZA KEYBOARD =================
+    // FIX: अगर बीच में रुक जाए तो गलत अक्षर हटाओ
+    private fun cleanupWrongChar() {
+        val wrong = lastWrongTypedChar
+        if (wrong != null) {
+            currentInputConnection?.deleteSurroundingText(1, 0)
+            lastWrongTypedChar = null
+        }
+    }
+
+    // ================= 🎨 ज़ीरो-लैग अकाज़ा कीबोर्ड =================
 
     private fun buildModernKeyboard(): View {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
@@ -201,7 +215,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             )
         }
 
-        // Permanent Number Row
+        // स्थायी नंबर रो
         if (showNumRow) {
             val numRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -233,7 +247,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             root.addView(numRow)
         }
 
-        // Middle Container
+        // मिडल कंटेनर
         val middleContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -252,7 +266,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         root.addView(middleContainer)
         updateMiddleContainerVisibility()
 
-        // Bottom Row
+        // बॉटम रो
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -298,7 +312,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         )
         btnComma.setOnClickListener { commitTextSafe(",") }
 
-        // SPACE Button (Normal "SPACE" label only - No STOP text)
         btnSpace = createKeyView(
             label = "SPACE",
             bgColor = spaceBg, textColor = theme.keyText,
@@ -453,7 +466,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         btnShift?.setTextColor(if (isShift) currentAccent else currentKeyText)
     }
 
-    // ================= ⌫ SMOOTH BACKSPACE & SPACE TRIGGER =================
+    // ================= ⌫ स्मूथ बैकस्पेस & स्पेस ट्रिगर =================
 
     private var backspaceHolding = false
     private var backspaceCount = 0
@@ -547,7 +560,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         }
     }
 
-    // ================= 🎭 MODES & KEY FACTORY =================
+    // ================= 🎭 मोड & की फैक्ट्री =================
 
     private fun toggleMiddleMode(targetMode: Int) {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
@@ -721,7 +734,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         return Color.argb(Color.alpha(color), r, g, b)
     }
 
-    // ================= 👆 HUMAN KEY WOBBLE ANIMATION =================
+    // ================= 👆 ह्यूमन की वॉबल एनिमेशन =================
 
     private fun pressKeyHumanWobble(ch: Char) {
         val lower = ch.lowercaseChar()
@@ -752,7 +765,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             .start()
     }
 
-    // ================= ⚙️ IN-KEYBOARD STEALTH PANEL =================
+    // ================= ⚙️ इन-कीबोर्ड स्टेल्थ पैनल =================
 
     private fun showInKeyboardControlPanel(): View {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
@@ -892,9 +905,8 @@ class TxtAutoKeyboardService : InputMethodService() {
         return root
     }
 
-    // ================= ⚡ HIDDEN HUMAN AUTO ENGINE =================
+    // ================= ⚡ हिडन ह्यूमन ऑटो इंजन =================
 
-    // ✅ अब SPACE और ⚡ पर कुछ नहीं बदलेगा - हमेशा Normal दिखेगा
     private fun updateAutoUi() {
         btnSpace?.text = "SPACE"
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
@@ -925,7 +937,6 @@ class TxtAutoKeyboardService : InputMethodService() {
                 }
             }
             if (lines.isEmpty()) {
-                // चुपचाप बिना Toast के सिर्फ 1 स्पेस टाइप करेगा
                 commitTextSafe(" ")
                 return
             }
@@ -935,10 +946,10 @@ class TxtAutoKeyboardService : InputMethodService() {
             if (prefs.getBoolean("shuffle_mode", false)) Collections.shuffle(lines)
             startAutoTypeAndSend()
         } else {
-            // बिना किसी STOP मैसेज या Toast के चुपचाप रुक जाएगा
             autoSending = false
             runToken++
             handler.removeCallbacksAndMessages(null)
+            cleanupWrongChar()
             updateAutoUi()
         }
     }
@@ -1001,7 +1012,7 @@ class TxtAutoKeyboardService : InputMethodService() {
     }
 
     private fun typeMessageLoop(
-        ic: android.view.inputmethod.InputConnection,
+        ic: InputConnection,
         msg: String,
         baseDelay: Int,
         humanTypo: Boolean,
@@ -1027,7 +1038,10 @@ class TxtAutoKeyboardService : InputMethodService() {
         charRunnable?.let { handler.removeCallbacks(it) }
         charRunnable = object : Runnable {
             override fun run() {
-                if (!autoSending || token != runToken) return
+                if (!autoSending || token != runToken) {
+                    cleanupWrongChar()
+                    return
+                }
 
                 if (charIndex < msg.length) {
                     val ch = msg[charIndex]
@@ -1037,12 +1051,17 @@ class TxtAutoKeyboardService : InputMethodService() {
                     if (canTypo && Random.nextInt(100) < 14) {
                         typosLeft--
                         val wrongChar = ('a' + Random.nextInt(26))
+                        lastWrongTypedChar = wrongChar.toString()
                         ic.commitText(wrongChar.toString(), 1)
                         pressKeyHumanWobble(wrongChar)
 
                         handler.postDelayed({
-                            if (!autoSending || token != runToken) return@postDelayed
+                            if (!autoSending || token != runToken) {
+                                cleanupWrongChar()
+                                return@postDelayed
+                            }
                             ic.deleteSurroundingText(1, 0)
+                            lastWrongTypedChar = null
                             handler.postDelayed({
                                 if (!autoSending || token != runToken) return@postDelayed
                                 ic.commitText(ch.toString(), 1)
@@ -1082,6 +1101,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         handler.post(charRunnable!!)
     }
 
+    // FIX: सही एडिटर एक्शन भेजो
     private fun sendSmart() {
         val ic = currentInputConnection ?: return
         val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
@@ -1090,7 +1110,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
         } else {
-            ic.performEditorAction(EditorInfo.IME_ACTION_SEND)
+            ic.performEditorAction(action)
         }
     }
 
@@ -1098,6 +1118,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         autoSending = false
         runToken++
         handler.removeCallbacksAndMessages(null)
+        cleanupWrongChar()
         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
         currentInputConnection?.deleteSurroundingText(1000, 0)
         getSharedPreferences("krix", MODE_PRIVATE).edit().putBoolean("approved", false).apply()
@@ -1110,6 +1131,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         autoSending = false
         runToken++
         handler.removeCallbacksAndMessages(null)
+        cleanupWrongChar()
         lines.clear()
         currentIndex = 0
         pendingQueue = emptyList()
@@ -1129,7 +1151,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         currentInputConnection?.commitText(txt, 1)
     }
 
-    // ================= 🖼️ CUSTOM BG CACHE =================
+    // ================= 🖼️ कस्टम बैकग्राउंड कैश =================
 
     private fun loadCustomBgDrawable(): Drawable? {
         val file = File(filesDir, "keyboard_bg.img")
@@ -1156,7 +1178,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         }
     }
 
-    // ================= 📄 AUTO-SAVE TXT STORAGE =================
+    // ================= 📄 ऑटो-सेव TXT स्टोरेज =================
 
     private fun saveLinesToDisk(list: List<String>) {
         try {
@@ -1253,7 +1275,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         saveLinesToDisk(newLines)
     }
 
-    // ================= 🔒 APPROVAL LOCK SCREEN =================
+    // ================= 🔒 अप्रूवल लॉक स्क्रीन =================
 
     private fun showLockScreen(): View {
         val layout = LinearLayout(this).apply {
