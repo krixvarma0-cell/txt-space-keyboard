@@ -60,10 +60,12 @@ class TxtAutoKeyboardService : InputMethodService() {
     private var qwertyContainer: LinearLayout? = null
     private var symbolContainer: LinearLayout? = null
     private var emojiContainer: LinearLayout? = null
-    private var btnSpace: TextView? = null
-    private var btnAuto: TextView? = null
-    private var btnShift: TextView? = null
-    private var btnMode: TextView? = null
+
+    // ✅ FIX: Non-null lateinit vars
+    private lateinit var btnSpace: TextView
+    private lateinit var btnAuto: TextView
+    private lateinit var btnShift: TextView
+    private lateinit var btnMode: TextView
 
     private val letterButtons = HashMap<Char, TextView>()
     private val numButtons = HashMap<Char, TextView>()
@@ -120,7 +122,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             runToken++
             handler.removeCallbacksAndMessages(null)
             cleanupWrongChar()
-            updateAutoUi()
+            if (::btnSpace.isInitialized) updateAutoUi()
         }
     }
 
@@ -273,8 +275,8 @@ class TxtAutoKeyboardService : InputMethodService() {
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
             textSizeSp = 14f, weight = 1.2f, lighting = lighting, accent = theme.accent, haptic = haptic
         )
-        btnMode?.setOnClickListener { toggleMiddleMode(MODE_SYMBOL) }
-        btnMode?.setOnLongClickListener { panicStealthLock(); true }
+        btnMode.setOnClickListener { toggleMiddleMode(MODE_SYMBOL) }
+        btnMode.setOnLongClickListener { panicStealthLock(); true }
 
         val btnEmoji = createKeyView(
             label = "😊", bgColor = spaceBg, textColor = theme.keyText,
@@ -291,8 +293,8 @@ class TxtAutoKeyboardService : InputMethodService() {
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
             textSizeSp = 17f, weight = 0.85f, lighting = lighting, accent = theme.accent, haptic = haptic
         )
-        btnAuto?.setOnClickListener { toggleAutoSend() }
-        btnAuto?.setOnLongClickListener {
+        btnAuto.setOnClickListener { toggleAutoSend() }
+        btnAuto.setOnLongClickListener {
             showingControlPanel = true
             setInputView(onCreateInputView())
             true
@@ -311,7 +313,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
             textSizeSp = 13f, weight = 2.9f, lighting = lighting, accent = theme.accent, haptic = haptic
         )
-        attachSpacebarTouch(btnSpace!!, haptic)
+        attachSpacebarTouch(btnSpace, haptic)
 
         val btnDot = createKeyView(
             label = ".", bgColor = spaceBg, textColor = theme.keyText,
@@ -413,7 +415,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
             weight = 1.35f, lighting = lighting, accent = accent, haptic = haptic
         )
-        btnShift?.setOnClickListener {
+        btnShift.setOnClickListener {
             isShift = !isShift
             updateShiftLabels()
         }
@@ -455,8 +457,8 @@ class TxtAutoKeyboardService : InputMethodService() {
         for ((c, b) in letterButtons) {
             b.text = if (isShift) c.uppercaseChar().toString() else c.toString()
         }
-        btnShift?.text = if (isShift) "⬆" else "⇧"
-        btnShift?.setTextColor(if (isShift) currentAccent else currentKeyText)
+        btnShift.text = if (isShift) "⬆" else "⇧"
+        btnShift.setTextColor(if (isShift) currentAccent else currentKeyText)
     }
 
     private var backspaceHolding = false
@@ -554,7 +556,7 @@ class TxtAutoKeyboardService : InputMethodService() {
     private fun toggleMiddleMode(targetMode: Int) {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
         if (prefs.getBoolean("haptic", true)) {
-            btnMode?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            btnMode.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
         when (targetMode) {
             MODE_SYMBOL -> {
@@ -573,7 +575,9 @@ class TxtAutoKeyboardService : InputMethodService() {
         qwertyContainer?.visibility = if (!isSymbolMode && !isEmojiMode) View.VISIBLE else View.GONE
         symbolContainer?.visibility = if (isSymbolMode) View.VISIBLE else View.GONE
         emojiContainer?.visibility = if (isEmojiMode) View.VISIBLE else View.GONE
-        btnMode?.text = if (isSymbolMode || isEmojiMode) "ABC" else "?123"
+        if (::btnMode.isInitialized) {
+            btnMode.text = if (isSymbolMode || isEmojiMode) "ABC" else "?123"
+        }
     }
 
     private fun buildSymbolContainer(
@@ -728,7 +732,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         val view: TextView? = when {
             lower in 'a'..'z' -> letterButtons[lower]
             ch in '0'..'9' -> numButtons[ch]
-            ch == ' ' -> btnSpace
+            ch == ' ' && ::btnSpace.isInitialized -> btnSpace
             else -> null
         } ?: return
 
@@ -890,17 +894,18 @@ class TxtAutoKeyboardService : InputMethodService() {
         return root
     }
 
-    // ✅ FIX: All nullable TextViews use safe calls
     private fun updateAutoUi() {
-        btnSpace?.text = "SPACE"
-        val prefs = getSharedPreferences("krix", MODE_PRIVATE)
-        val keyOpacity = prefs.getInt("key_opacity", 92)
-        val theme = themes[prefs.getInt("theme_index", 1).coerceIn(0, themes.size - 1)]
-        val spaceBg = applyAlpha(theme.spaceBg, keyOpacity)
-        btnAuto?.background = buildKeyStateDrawable(
-            spaceBg, 0, Color.TRANSPARENT, dp(10f), 0, currentAccent
-        )
-        btnAuto?.setTextColor(currentKeyText)
+        if (::btnSpace.isInitialized) btnSpace.text = "SPACE"
+        if (::btnAuto.isInitialized) {
+            val prefs = getSharedPreferences("krix", MODE_PRIVATE)
+            val keyOpacity = prefs.getInt("key_opacity", 92)
+            val theme = themes[prefs.getInt("theme_index", 1).coerceIn(0, themes.size - 1)]
+            val spaceBg = applyAlpha(theme.spaceBg, keyOpacity)
+            btnAuto.background = buildKeyStateDrawable(
+                spaceBg, 0, Color.TRANSPARENT, dp(10f), 0, currentAccent
+            )
+            btnAuto.setTextColor(currentKeyText)
+        }
     }
 
     private fun toggleAutoSend() {
