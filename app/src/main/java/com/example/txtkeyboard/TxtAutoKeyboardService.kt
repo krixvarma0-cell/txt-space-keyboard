@@ -149,9 +149,9 @@ class TxtAutoKeyboardService : InputMethodService() {
         }
         val strokePx = when (borderStyle) {
             0 -> 0
-            1 -> dp(0.6f).coerceAtLeast(1)
-            2 -> dp(1.0f).coerceAtLeast(1)
-            else -> dp(1.5f).coerceAtLeast(2)
+            1 -> dp(0.6f).toInt().coerceAtLeast(1)
+            2 -> dp(1.0f).toInt().coerceAtLeast(1)
+            else -> dp(1.5f).toInt().coerceAtLeast(2)
         }
 
         letterButtons.clear()
@@ -194,7 +194,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                     intArrayOf(bgStart, bgEnd)
                 )
             }
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(4f).toInt(), dp(4f).toInt(), dp(4f).toInt(), dp(4f).toInt())
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
@@ -206,7 +206,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             val numRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(40f).toInt()
                 )
             }
             val nums = listOf('1','2','3','4','5','6','7','8','9','0')
@@ -256,9 +256,9 @@ class TxtAutoKeyboardService : InputMethodService() {
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46f).toInt()
             )
-            setPadding(0, dp(3), 0, 0)
+            setPadding(0, dp(3f).toInt(), 0, 0)
         }
 
         btnMode = createKeyView(
@@ -362,8 +362,8 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         val r1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45)).apply {
-                setMargins(0, dp(3), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+                setMargins(0, dp(3f).toInt(), 0, 0)
             }
         }
         for (c in "qwertyuiop") {
@@ -380,10 +380,10 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         val r2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45)).apply {
-                setMargins(0, dp(3), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+                setMargins(0, dp(3f).toInt(), 0, 0)
             }
-            setPadding(dp(12), 0, dp(12), 0)
+            setPadding(dp(12f).toInt(), 0, dp(12f).toInt(), 0)
         }
         for (c in "asdfghjkl") {
             val b = createKeyView(
@@ -399,8 +399,8 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         val r3 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45)).apply {
-                setMargins(0, dp(3), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+                setMargins(0, dp(3f).toInt(), 0, 0)
             }
         }
         btnShift = createKeyView(
@@ -596,8 +596,8 @@ class TxtAutoKeyboardService : InputMethodService() {
         for (rowList in rows) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45)).apply {
-                    setMargins(0, dp(3), 0, 0)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+                    setMargins(0, dp(3f).toInt(), 0, 0)
                 }
             }
             for (sym in rowList) {
@@ -630,8 +630,8 @@ class TxtAutoKeyboardService : InputMethodService() {
         for (rowList in rows) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45)).apply {
-                    setMargins(0, dp(3), 0, 0)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+                    setMargins(0, dp(3f).toInt(), 0, 0)
                 }
             }
             for (em in rowList) {
@@ -672,7 +672,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             setPadding(0, 0, 0, 0)
             background = buildKeyStateDrawable(bgColor, strokePx, strokeColor, cornerPx, lighting, accent)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                setMargins(dp(2), 0, dp(2), 0)
+                setMargins(dp(2f).toInt(), 0, dp(2f).toInt(), 0)
             }
             setOnTouchListener { v, ev ->
                 when (ev.action) {
@@ -694,8 +694,8 @@ class TxtAutoKeyboardService : InputMethodService() {
         cornerPx: Float, lighting: Int, accent: Int
     ): StateListDrawable {
         val effectiveStroke = when (lighting) {
-            1 -> dp(1.2f).coerceAtLeast(2)
-            2 -> dp(1.5f).coerceAtLeast(2)
+            1 -> dp(1.2f).toInt().coerceAtLeast(2)
+            2 -> dp(1.5f).toInt().coerceAtLeast(2)
             else -> strokePx
         }
         val effectiveColor = when (lighting) {
@@ -740,7 +740,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(theme.bgStart, theme.bgEnd)
             )
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(10f).toInt(), dp(8f).toInt(), dp(10f).toInt(), dp(8f).toInt())
         }
 
         val header = TextView(this).apply {
@@ -748,15 +748,15 @@ class TxtAutoKeyboardService : InputMethodService() {
             setTextColor(theme.accent)
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(6))
+            setPadding(0, 0, 0, dp(6f).toInt())
         }
         root.addView(header)
 
         fun addGridRow(items: List<Pair<String, () -> Unit>>) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
-                    setMargins(0, dp(2), 0, dp(2))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42f).toInt()).apply {
+                    setMargins(0, dp(2f).toInt(), 0, dp(2f).toInt())
                 }
             }
             for ((label, action) in items) {
@@ -894,7 +894,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
 
         if (!autoSending) {
-            // हर बार SPACE दबाने पर सेव की हुई TXT फाइल अपने आप लोड होगी
             if (lines.isEmpty() || currentIndex >= lines.size) {
                 loadTxtFile(forceReload = true)
             }
@@ -1146,7 +1145,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             return
         }
 
-        // 1. Internal Saved Queue
         val internalFile = File(filesDir, "queue.txt")
         if (internalFile.exists()) {
             try {
@@ -1155,7 +1153,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             } catch (_: Exception) {}
         }
 
-        // 2. External Path Saved in Prefs
         val path = getSharedPreferences("krix", MODE_PRIVATE)
             .getString("path", "/storage/emulated/0/MIUI/untitled.txt")
         try {
@@ -1219,7 +1216,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(0xFF0F172A.toInt())
-            setPadding(dp(20), dp(20), dp(20), dp(20))
+            setPadding(dp(20f).toInt(), dp(20f).toInt(), dp(20f).toInt(), dp(20f).toInt())
         }
         val code = getDeviceCode()
 
@@ -1228,7 +1225,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             setTextColor(Color.WHITE)
             textSize = 20f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(10))
+            setPadding(0, 0, 0, dp(10f).toInt())
         }
 
         val tvCode = TextView(this).apply {
@@ -1237,7 +1234,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(14))
+            setPadding(0, dp(8f).toInt(), 0, dp(14f).toInt())
             setOnClickListener { copyToClipboard("Device Code", code) }
         }
 
@@ -1245,7 +1242,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             text = "📲 WhatsApp पर Approval मांगो"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(0, dp(12), 0, dp(12))
+            setPadding(0, dp(12f).toInt(), 0, dp(12f).toInt())
             background = GradientDrawable().apply { setColor(0xFF22C55E.toInt()); cornerRadius = dp(10f) }
             setOnClickListener {
                 val msg = "Hello Sir, मुझे TxtKeyboard approval चाहिए.\nDevice Code: $code"
@@ -1272,7 +1269,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             text = "📋 Device Code कॉपी करें"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(0, dp(12), 0, dp(12))
+            setPadding(0, dp(12f).toInt(), 0, dp(12f).toInt())
             background = GradientDrawable().apply { setColor(0xFF334155.toInt()); cornerRadius = dp(10f) }
             setOnClickListener { copyToClipboard("Device Code", code) }
         }
@@ -1281,7 +1278,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             text = "🔑 Approval Key डालो"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(0, dp(12), 0, dp(12))
+            setPadding(0, dp(12f).toInt(), 0, dp(12f).toInt())
             background = GradientDrawable().apply { setColor(0xFF2563EB.toInt()); cornerRadius = dp(10f) }
             setOnClickListener {
                 enteredKey = ""
@@ -1292,9 +1289,9 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         layout.addView(tvTitle)
         layout.addView(tvCode)
-        layout.addView(btnWa, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { setMargins(0, 0, 0, dp(8)) })
-        layout.addView(btnCopy, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { setMargins(0, 0, 0, dp(8)) })
-        layout.addView(btnKey, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        layout.addView(btnWa, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f).toInt()).apply { setMargins(0, 0, 0, dp(8f).toInt()) })
+        layout.addView(btnCopy, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f).toInt()).apply { setMargins(0, 0, 0, dp(8f).toInt()) })
+        layout.addView(btnKey, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f).toInt()))
         return layout
     }
 
@@ -1303,7 +1300,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF0F172A.toInt())
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(14f).toInt(), dp(10f).toInt(), dp(14f).toInt(), dp(10f).toInt())
         }
 
         val tvTitle = TextView(this).apply {
@@ -1319,7 +1316,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             textSize = 24f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(6))
+            setPadding(0, dp(6f).toInt(), 0, dp(6f).toInt())
         }
 
         root.addView(tvTitle)
@@ -1335,8 +1332,8 @@ class TxtAutoKeyboardService : InputMethodService() {
         for (rowKeys in keypadRows) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
-                    setMargins(0, dp(3), 0, dp(3))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46f).toInt()).apply {
+                    setMargins(0, dp(3f).toInt(), 0, dp(3f).toInt())
                 }
             }
             for (k in rowKeys) {
@@ -1363,8 +1360,8 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
-                setMargins(0, dp(6), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46f).toInt()).apply {
+                setMargins(0, dp(6f).toInt(), 0, 0)
             }
         }
         val btnBack = createKeyView(
@@ -1402,8 +1399,9 @@ class TxtAutoKeyboardService : InputMethodService() {
         return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
     }
 
-    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
-    private fun dp(value: Int): Int = dp(value.toFloat())
+    // ✅ FIX: dp() अब हमेशा Float return करेगा
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
+    private fun dp(value: Int): Float = dp(value.toFloat())
 
     companion object {
         private const val MODE_SYMBOL = 1
