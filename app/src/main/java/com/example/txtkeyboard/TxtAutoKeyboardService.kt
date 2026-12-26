@@ -75,7 +75,6 @@ class TxtAutoKeyboardService : InputMethodService() {
     private var enteredKey = ""
     private var tvKeyDisplay: TextView? = null
 
-    // FIX: गलत टाइप किया गया अक्षर ट्रैक करने के लिए
     private var lastWrongTypedChar: String? = null
 
     data class ThemeConfig(
@@ -125,7 +124,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         }
     }
 
-    // FIX: अगर बीच में रुक जाए तो गलत अक्षर हटाओ
     private fun cleanupWrongChar() {
         val wrong = lastWrongTypedChar
         if (wrong != null) {
@@ -133,8 +131,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             lastWrongTypedChar = null
         }
     }
-
-    // ================= 🎨 ज़ीरो-लैग अकाज़ा कीबोर्ड =================
 
     private fun buildModernKeyboard(): View {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
@@ -215,7 +211,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             )
         }
 
-        // स्थायी नंबर रो
         if (showNumRow) {
             val numRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -247,7 +242,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             root.addView(numRow)
         }
 
-        // मिडल कंटेनर
         val middleContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -266,7 +260,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         root.addView(middleContainer)
         updateMiddleContainerVisibility()
 
-        // बॉटम रो
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -466,8 +459,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         btnShift?.setTextColor(if (isShift) currentAccent else currentKeyText)
     }
 
-    // ================= ⌫ स्मूथ बैकस्पेस & स्पेस ट्रिगर =================
-
     private var backspaceHolding = false
     private var backspaceCount = 0
     private val backspaceRunnable = object : Runnable {
@@ -559,8 +550,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
         }
     }
-
-    // ================= 🎭 मोड & की फैक्ट्री =================
 
     private fun toggleMiddleMode(targetMode: Int) {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
@@ -734,8 +723,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         return Color.argb(Color.alpha(color), r, g, b)
     }
 
-    // ================= 👆 ह्यूमन की वॉबल एनिमेशन =================
-
     private fun pressKeyHumanWobble(ch: Char) {
         val lower = ch.lowercaseChar()
         val view: TextView? = when {
@@ -764,8 +751,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             }
             .start()
     }
-
-    // ================= ⚙️ इन-कीबोर्ड स्टेल्थ पैनल =================
 
     private fun showInKeyboardControlPanel(): View {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
@@ -904,8 +889,6 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         return root
     }
-
-    // ================= ⚡ हिडन ह्यूमन ऑटो इंजन =================
 
     private fun updateAutoUi() {
         btnSpace?.text = "SPACE"
@@ -1101,7 +1084,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         handler.post(charRunnable!!)
     }
 
-    // FIX: सही एडिटर एक्शन भेजो
     private fun sendSmart() {
         val ic = currentInputConnection ?: return
         val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
@@ -1151,8 +1133,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         currentInputConnection?.commitText(txt, 1)
     }
 
-    // ================= 🖼️ कस्टम बैकग्राउंड कैश =================
-
     private fun loadCustomBgDrawable(): Drawable? {
         val file = File(filesDir, "keyboard_bg.img")
         if (!file.exists()) return null
@@ -1177,8 +1157,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             return null
         }
     }
-
-    // ================= 📄 ऑटो-सेव TXT स्टोरेज =================
 
     private fun saveLinesToDisk(list: List<String>) {
         try {
@@ -1274,8 +1252,6 @@ class TxtAutoKeyboardService : InputMethodService() {
         currentIndex = 0
         saveLinesToDisk(newLines)
     }
-
-    // ================= 🔒 अप्रूवल लॉक स्क्रीन =================
 
     private fun showLockScreen(): View {
         val layout = LinearLayout(this).apply {
