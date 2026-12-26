@@ -1,5 +1,6 @@
 package com.example.txtkeyboard
 
+import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -17,54 +18,13 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
 
     private lateinit var statusTv: TextView
-
-    private val pickTxtLauncher = registerForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                val lines = contentResolver.openInputStream(uri)
-                    ?.bufferedReader()?.useLines { seq ->
-                        seq.map { it.trim() }.filter { it.isNotEmpty() }.toList()
-                    } ?: emptyList()
-
-                TxtAutoKeyboardService.replaceQueue(lines)
-                File(filesDir, "queue.txt").writeText(lines.joinToString("\n"))
-                getSharedPreferences("krix", MODE_PRIVATE)
-                    .edit().putString("path", uri.toString()).apply()
-
-                updateStatus()
-                Toast.makeText(this, "✅ ${lines.size} lines loaded!", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(this, "File read error", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private val pickBgLauncher = registerForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                val outFile = File(filesDir, "keyboard_bg.img")
-                contentResolver.openInputStream(uri)?.use { input ->
-                    outFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                Toast.makeText(this, "🖼️ Custom Background Set!", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(this, "Background load error!", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
+    private val REQ_TXT = 101
+    private val REQ_BG = 102
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +39,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(36, 48, 36, 64)
         }
 
+        // Header
         val title = TextView(this).apply {
             text = "TXT SPACE KEYBOARD V3"
             textSize = 20f
@@ -115,7 +76,12 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
-        fun addButton(text: String, bgColor: Int = 0xFF1E293B.toInt(), textColor: Int = Color.WHITE, onClick: () -> Unit) {
+        fun addButton(
+            text: String,
+            bgColor: Int = 0xFF1E293B.toInt(),
+            textColor: Int = Color.WHITE,
+            onClick: () -> Unit
+        ) {
             val b = Button(this).apply {
                 this.text = text
                 textSize = 14f
@@ -133,6 +99,7 @@ class MainActivity : AppCompatActivity() {
             ).apply { setMargins(0, 6, 0, 6) })
         }
 
+        // 1. Keyboard Setup
         sectionHeader("1. Keyboard Setup")
         addButton("⌨️ Keyboard Enable करें") {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
@@ -142,10 +109,16 @@ class MainActivity : AppCompatActivity() {
             imm.showInputMethodPicker()
         }
 
+        // 2. TXT Queue Manager
         sectionHeader("2. TXT Queue Manager")
         addButton("📂 TXT File चुनें", 0xFF0EA5E9.toInt(), Color.WHITE) {
-            pickTxtLauncher.launch("text/plain")
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "text/plain"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            startActivityForResult(Intent.createChooser(intent, "TXT File चुनें"), REQ_TXT)
         }
+
         addButton("📋 Clipboard से TXT Load करें", 0xFF10B981.toInt(), Color.WHITE) {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
@@ -159,6 +132,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "📋 ${lines.size} lines loaded!", Toast.LENGTH_SHORT).show()
             }
         }
+
         addButton("🔀 Queue Shuffle करें") {
             val cur = TxtAutoKeyboardService.getQueue().toMutableList()
             if (cur.isEmpty()) {
@@ -176,6 +150,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Queue खाली है!", Toast.LENGTH_SHORT).show()
             }
         }
+
         addButton("🧹 Queue Clear करें", 0xFF991B1B.toInt(), Color.WHITE) {
             TxtAutoKeyboardService.replaceQueue(emptyList())
             val f = File(filesDir, "queue.txt")
@@ -184,6 +159,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Queue Cleared!", Toast.LENGTH_SHORT).show()
         }
 
+        // 3. Stealth & Anti-Ban
         sectionHeader("3. Stealth & Anti-Ban Toggles")
         addButton("🛡️ Anti-Ban Ghost: ${if (prefs.getBoolean("antiban", true)) "ON ✅" else "OFF ❌"}") {
             val cur = prefs.getBoolean("antiban", true)
@@ -230,9 +206,14 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "⚡ Turbo 6ms Set!", Toast.LENGTH_SHORT).show()
         }
 
+        // 4. Custom BG
         sectionHeader("4. Custom Keyboard Wallpaper")
         addButton("🖼️ Gallery से Background Image चुनें", 0xFF7C3AED.toInt(), Color.WHITE) {
-            pickBgLauncher.launch("image/*")
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            startActivityForResult(Intent.createChooser(intent, "Background Image चुनें"), REQ_BG)
         }
         addButton("❌ Custom Background हटाएं", 0xFF475569.toInt(), Color.WHITE) {
             val f = File(filesDir, "keyboard_bg.img")
@@ -240,6 +221,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Custom BG Removed!", Toast.LENGTH_SHORT).show()
         }
 
+        // 5. Themes
         sectionHeader("5. Akaza Theme Studio")
         val themeNames = listOf(
             "Clean White", "Akaza Crimson", "Slate Emerald",
@@ -252,6 +234,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // 6. Lighting & Border
         sectionHeader("6. Lighting, Border & Opacity Sliders")
         val lights = listOf("None", "Soft Glow", "Neon Edge")
         for (i in lights.indices) {
@@ -306,6 +289,7 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putInt("send_delay_ms", it).apply()
         }
 
+        // 7. Approval Reset
         sectionHeader("7. Approval & Security")
         addButton("🔄 Approval Reset (Lock Test)", 0xFF7C2D12.toInt(), Color.WHITE) {
             prefs.edit().putBoolean("approved", false).apply()
@@ -315,6 +299,44 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(layout)
         setContentView(scroll)
         updateStatus()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val uri: Uri = data.data!!
+
+        if (requestCode == REQ_TXT) {
+            try {
+                val lines = contentResolver.openInputStream(uri)
+                    ?.bufferedReader()?.useLines { seq ->
+                        seq.map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                    } ?: emptyList()
+
+                TxtAutoKeyboardService.replaceQueue(lines)
+                File(filesDir, "queue.txt").writeText(lines.joinToString("\n"))
+                getSharedPreferences("krix", MODE_PRIVATE)
+                    .edit().putString("path", uri.toString()).apply()
+
+                updateStatus()
+                Toast.makeText(this, "✅ ${lines.size} lines loaded!", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "File read error", Toast.LENGTH_SHORT).show()
+            }
+        } else if (requestCode == REQ_BG) {
+            try {
+                val outFile = File(filesDir, "keyboard_bg.img")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    outFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                Toast.makeText(this, "🖼️ Custom Background Set!", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Background load error!", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun updateStatus() {
