@@ -751,20 +751,20 @@ class TxtAutoKeyboardService : InputMethodService() {
                     }
 
                     charIdx++
-                    val charDelay = if (ch == ' ') Random.nextLong(110L, 180L) else Random.nextLong(70L, 135L)
+                    val charDelay = if (ch == ' ') Random.nextLong(5L, 12L) else Random.nextLong(1L, 5L)
                     handler.postDelayed(this, charDelay)
                 } else {
                     handler.postDelayed({
                         if (!autoSending || token != runToken) return@postDelayed
                         sendSmart()
                         sendRunnable = Runnable { startAutoSequence(token) }
-                        handler.postDelayed(sendRunnable!!, 550L)
-                    }, 180L)
+                        handler.postDelayed(sendRunnable!!, 25L)
+                    }, 10L)
                 }
             }
         }
         charRunnable = r
-        handler.postDelayed(r, 80L)
+        handler.postDelayed(r, 5L)
     }
 
     private fun updateAutoUi() {
