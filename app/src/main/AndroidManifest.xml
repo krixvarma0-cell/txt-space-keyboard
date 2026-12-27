@@ -1,14 +1,19 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-​<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.INTERNET" />
 <uses-permission android:name="android.permission.VIBRATE" />
-​<application
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+<application
 android:allowBackup="true"
 android:icon="@android:drawable/sym_def_app_icon"
 android:label="TxtKeyboard"
+android:requestLegacyExternalStorage="true"
 android:supportsRtl="true"
 android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-​<!-- Main Activity with LAUNCHER so the app icon shows on the Home Screen -->
+<!-- Main Activity with LAUNCHER so the app icon shows on the Home Screen -->
 <activity
 android:name=".MainActivity"
 android:exported="true"
@@ -18,7 +23,7 @@ android:launchMode="singleTask">
 <category android:name="android.intent.category.LAUNCHER" />
 </intent-filter>
 </activity>
-​<!-- Custom Input Method Service for TxtAutoKeyboardService -->
+<!-- Custom Input Method Service for TxtAutoKeyboardService -->
 <service
 android:name=".TxtAutoKeyboardService"
 android:exported="true"
@@ -31,5 +36,5 @@ android:permission="android.permission.BIND_INPUT_METHOD">
 android:name="android.view.im"
 android:resource="@xml/method" />
 </service>
-​</application>
-​</manifest>
+</application>
+</manifest>
