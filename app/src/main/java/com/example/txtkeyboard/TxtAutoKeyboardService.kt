@@ -43,6 +43,10 @@ class TxtAutoKeyboardService : InputMethodService() {
         @Volatile
         var pendingQueue: List<String> = emptyList()
 
+        fun replaceQueue(list: List<String>) {
+            pendingQueue = list.toList()
+        }
+
         fun replaceQueue(context: Context, list: List<String>) {
             pendingQueue = list.toList()
             try {
@@ -50,6 +54,14 @@ class TxtAutoKeyboardService : InputMethodService() {
                 val f = File(context.filesDir, "queue.txt")
                 f.writeText(list.joinToString("\n"), Charsets.UTF_8)
             } catch (_: Exception) {}
+        }
+
+        fun getQueue(): List<String> {
+            return pendingQueue
+        }
+
+        fun clearQueue() {
+            pendingQueue = emptyList()
         }
     }
 
@@ -484,9 +496,4 @@ class TxtAutoKeyboardService : InputMethodService() {
         v.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (haptic) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    view.animate().scaleX(0.92f).scaleY(0.92f).setDuration(35).start()
-                    backspaceHolding = true
-                    backspaceCount = 0
-                    handler.postDelayed(backspaceRunnable, 380)
- 
+                    if (haptic) view.performHapticFeedback(HapticFeedbackC
