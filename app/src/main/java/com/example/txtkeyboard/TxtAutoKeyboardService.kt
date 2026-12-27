@@ -61,7 +61,6 @@ class TxtAutoKeyboardService : InputMethodService() {
     private var symbolContainer: LinearLayout? = null
     private var emojiContainer: LinearLayout? = null
 
-    // ✅ FIX: Non-null lateinit vars
     private lateinit var btnSpace: TextView
     private lateinit var btnAuto: TextView
     private lateinit var btnShift: TextView
@@ -118,17 +117,21 @@ class TxtAutoKeyboardService : InputMethodService() {
     override fun onWindowHidden() {
         super.onWindowHidden()
         if (autoSending) {
-            autoSending = false
-            runToken++
-            handler.removeCallbacksAndMessages(null)
-            cleanupWrongChar()
-            if (::btnSpace.isInitialized) updateAutoUi()
+            stopAutoSending()
         }
     }
 
+    /** Auto-typing band karta hai aur UI reset karta hai. */
+    private fun stopAutoSending() {
+        autoSending = false
+        runToken++
+        handler.removeCallbacksAndMessages(null)
+        cleanupWrongChar()
+        if (::btnSpace.isInitialized) updateAutoUi()
+    }
+
     private fun cleanupWrongChar() {
-        val wrong = lastWrongTypedChar
-        if (wrong != null) {
+        if (lastWrongTypedChar != null) {
             currentInputConnection?.deleteSurroundingText(1, 0)
             lastWrongTypedChar = null
         }
@@ -220,8 +223,8 @@ class TxtAutoKeyboardService : InputMethodService() {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(40f).toInt()
                 )
             }
-            val nums = listOf('1','2','3','4','5','6','7','8','9','0')
-            val syms = listOf("!","@","#","$","%","^","&","*","(",")")
+            val nums = listOf('1', '2', '3', '4', '5', '6', '7', '8', '9', '0')
+            val syms = listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")")
             for (i in nums.indices) {
                 val ch = nums[i]
                 val b = createKeyView(
@@ -275,8 +278,8 @@ class TxtAutoKeyboardService : InputMethodService() {
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
             textSizeSp = 14f, weight = 1.2f, lighting = lighting, accent = theme.accent, haptic = haptic
         )
+        // Long press pe keyboard lock nahi hota. Lock sirf Control Panel se hota hai.
         btnMode.setOnClickListener { toggleMiddleMode(MODE_SYMBOL) }
-        btnMode.setOnLongClickListener { panicStealthLock(); true }
 
         val btnEmoji = createKeyView(
             label = "😊", bgColor = spaceBg, textColor = theme.keyText,
@@ -331,6 +334,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         btnEnter.setOnLongClickListener {
             val loop = prefs.getBoolean("loop_mode", false)
             prefs.edit().putBoolean("loop_mode", !loop).apply()
+            Toast.makeText(this, "Loop ${if (!loop) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
             true
         }
 
@@ -457,8 +461,10 @@ class TxtAutoKeyboardService : InputMethodService() {
         for ((c, b) in letterButtons) {
             b.text = if (isShift) c.uppercaseChar().toString() else c.toString()
         }
-        btnShift.text = if (isShift) "⬆" else "⇧"
-        btnShift.setTextColor(if (isShift) currentAccent else currentKeyText)
+        if (::btnShift.isInitialized) {
+            btnShift.text = if (isShift) "⬆" else "⇧"
+            btnShift.setTextColor(if (isShift) currentAccent else currentKeyText)
+        }
     }
 
     private var backspaceHolding = false
@@ -555,7 +561,7 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     private fun toggleMiddleMode(targetMode: Int) {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
-        if (prefs.getBoolean("haptic", true)) {
+        if (prefs.getBoolean("haptic", true) && ::btnMode.isInitialized) {
             btnMode.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
         when (targetMode) {
@@ -589,9 +595,9 @@ class TxtAutoKeyboardService : InputMethodService() {
             visibility = View.GONE
         }
         val rows = listOf(
-            listOf("+","-","*","/","=","%","!","@","#","$"),
-            listOf("(",")","[","]","{","}","<",">","|","\\"),
-            listOf("~","`","^","_",":",";","\"","'","?","€")
+            listOf("+", "-", "*", "/", "=", "%", "!", "@", "#", "$"),
+            listOf("(", ")", "[", "]", "{", "}", "<", ">", "|", "\\"),
+            listOf("~", "`", "^", "_", ":", ";", "\"", "'", "?", "€")
         )
         for (rowList in rows) {
             val row = LinearLayout(this).apply {
@@ -623,9 +629,9 @@ class TxtAutoKeyboardService : InputMethodService() {
             visibility = View.GONE
         }
         val rows = listOf(
-            listOf("😀","😂","🥰","😍","😎","🤔","😭","😡","🔥","💯"),
-            listOf("👍","❤️","🙏","🎉","✨","💀","👑","🚀","⚡","💎"),
-            listOf("😊","😉","😴","🤝","👌","💪","🥳","😇","🤩","🤯")
+            listOf("😀", "😂", "🥰", "😍", "😎", "🤔", "😭", "😡", "🔥", "💯"),
+            listOf("👍", "❤️", "🙏", "🎉", "✨", "💀", "👑", "🚀", "⚡", "💎"),
+            listOf("😊", "😉", "😴", "🤝", "👌", "💪", "🥳", "😇", "🤩", "🤯")
         )
         for (rowList in rows) {
             val row = LinearLayout(this).apply {
@@ -734,7 +740,8 @@ class TxtAutoKeyboardService : InputMethodService() {
             ch in '0'..'9' -> numButtons[ch]
             ch == ' ' && ::btnSpace.isInitialized -> btnSpace
             else -> null
-        } ?: return
+        }
+        if (view == null) return
 
         val tilt = if (Random.nextBoolean()) Random.nextFloat() * 3.5f + 1.5f else -(Random.nextFloat() * 3.5f + 1.5f)
         view.animate().cancel()
@@ -816,6 +823,9 @@ class TxtAutoKeyboardService : InputMethodService() {
                     Collections.shuffle(lines)
                     currentIndex = 0
                     saveLinesToDisk(lines)
+                    Toast.makeText(this, "🔀 Shuffle ho gaya (${lines.size} lines)", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Koi TXT nahi mili. Pehle file ya clipboard load karo", Toast.LENGTH_SHORT).show()
                 }
             }
         ))
@@ -868,11 +878,10 @@ class TxtAutoKeyboardService : InputMethodService() {
                 currentInputConnection?.deleteSurroundingText(1000, 0)
             },
             "🧹 Clear TXT" to {
-                lines.clear(); currentIndex = 0; autoSending = false
-                runToken++
-                handler.removeCallbacksAndMessages(null)
+                stopAutoSending()
+                lines.clear()
+                currentIndex = 0
                 clearSavedTxt()
-                updateAutoUi()
                 setInputView(onCreateInputView())
             },
             "🚨 Panic" to {
@@ -911,36 +920,33 @@ class TxtAutoKeyboardService : InputMethodService() {
     private fun toggleAutoSend() {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
 
-        if (!autoSending) {
-            if (lines.isEmpty() || currentIndex >= lines.size) {
-                loadTxtFile(forceReload = true)
-            }
-            if (lines.isEmpty()) {
-                val clipText = getClipboardText().trim()
-                if (clipText.isNotBlank()) {
-                    val newLines = clipText.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
-                    if (newLines.isNotEmpty()) {
-                        lines.addAll(newLines)
-                        saveLinesToDisk(lines)
-                    }
+        if (autoSending) {
+            stopAutoSending()
+            return
+        }
+
+        if (lines.isEmpty() || currentIndex >= lines.size) {
+            loadTxtFile(forceReload = true)
+        }
+        if (lines.isEmpty()) {
+            val clipText = getClipboardText().trim()
+            if (clipText.isNotBlank()) {
+                val newLines = clipText.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+                if (newLines.isNotEmpty()) {
+                    lines.addAll(newLines)
+                    saveLinesToDisk(lines)
                 }
             }
-            if (lines.isEmpty()) {
-                commitTextSafe(" ")
-                return
-            }
-
-            autoSending = true
-            if (currentIndex >= lines.size) currentIndex = 0
-            if (prefs.getBoolean("shuffle_mode", false)) Collections.shuffle(lines)
-            startAutoTypeAndSend()
-        } else {
-            autoSending = false
-            runToken++
-            handler.removeCallbacksAndMessages(null)
-            cleanupWrongChar()
-            updateAutoUi()
         }
+        if (lines.isEmpty()) {
+            Toast.makeText(this, "Pehle TXT file ya clipboard load karo (⚡ long press → Panel)", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        autoSending = true
+        if (currentIndex >= lines.size) currentIndex = 0
+        if (prefs.getBoolean("shuffle_mode", false)) Collections.shuffle(lines)
+        startAutoTypeAndSend()
     }
 
     private fun startAutoTypeAndSend() {
@@ -1103,10 +1109,7 @@ class TxtAutoKeyboardService : InputMethodService() {
     }
 
     private fun panicStealthLock() {
-        autoSending = false
-        runToken++
-        handler.removeCallbacksAndMessages(null)
-        cleanupWrongChar()
+        stopAutoSending()
         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
         currentInputConnection?.deleteSurroundingText(1000, 0)
         getSharedPreferences("krix", MODE_PRIVATE).edit().putBoolean("approved", false).apply()
@@ -1116,17 +1119,12 @@ class TxtAutoKeyboardService : InputMethodService() {
     }
 
     private fun panicStopAndWipe() {
-        autoSending = false
-        runToken++
-        handler.removeCallbacksAndMessages(null)
-        cleanupWrongChar()
+        stopAutoSending()
         lines.clear()
         currentIndex = 0
-        pendingQueue = emptyList()
         clearSavedTxt()
         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
         currentInputConnection?.deleteSurroundingText(1000, 0)
-        updateAutoUi()
     }
 
     private fun quickPasteFromClipboard() {
@@ -1143,14 +1141,16 @@ class TxtAutoKeyboardService : InputMethodService() {
         val file = File(filesDir, "keyboard_bg.img")
         if (!file.exists()) return null
         val path = file.absolutePath
-        if (cachedBgPath == path && cachedBgBitmap != null && !cachedBgBitmap!!.isRecycled) {
-            return BitmapDrawable(resources, cachedBgBitmap)
+        val cached = cachedBgBitmap
+        if (cachedBgPath == path && cached != null && !cached.isRecycled) {
+            return BitmapDrawable(resources, cached)
         }
-        try {
+        return try {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, opts)
             var sample = 1
-            val reqW = 1080; val reqH = 800
+            val reqW = 1080
+            val reqH = 800
             while (opts.outWidth / sample > reqW || opts.outHeight / sample > reqH) {
                 sample *= 2
             }
@@ -1158,9 +1158,9 @@ class TxtAutoKeyboardService : InputMethodService() {
             val bmp = BitmapFactory.decodeFile(path, decodeOpts)
             cachedBgBitmap = bmp
             cachedBgPath = path
-            return if (bmp != null) BitmapDrawable(resources, bmp) else null
-        } catch (_: Exception) {
-            return null
+            if (bmp != null) BitmapDrawable(resources, bmp) else null
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -1168,21 +1168,29 @@ class TxtAutoKeyboardService : InputMethodService() {
         try {
             File(filesDir, "queue.txt").writeText(list.joinToString("\n"))
             pendingQueue = list.toList()
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            // save fail hua to pendingQueue me bhi nahi jayega
+        }
     }
 
     private fun getSavedTxtCount(): Int {
         return try {
             val f = File(filesDir, "queue.txt")
             if (f.exists()) f.readLines().count { it.trim().isNotEmpty() } else pendingQueue.size
-        } catch (_: Exception) { pendingQueue.size }
+        } catch (e: Exception) {
+            pendingQueue.size
+        }
     }
 
+    /** Saved queue (file + memory dono) poori tarah khali karta hai. */
     private fun clearSavedTxt() {
+        pendingQueue = emptyList()
         try {
             val f = File(filesDir, "queue.txt")
             if (f.exists()) f.delete()
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            // delete fail ignore
+        }
     }
 
     private fun loadTxtFile(forceReload: Boolean = false) {
@@ -1204,11 +1212,14 @@ class TxtAutoKeyboardService : InputMethodService() {
             try {
                 internalFile.forEachLine { if (it.trim().isNotEmpty()) lines.add(it.trim()) }
                 if (lines.isNotEmpty()) return
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                // internal file read fail, aage external path try karenge
+            }
         }
 
         val path = getSharedPreferences("krix", MODE_PRIVATE)
             .getString("path", "/storage/emulated/0/MIUI/untitled.txt")
+        if (path.isNullOrEmpty()) return
         try {
             val file = File(path)
             if (file.exists()) {
@@ -1222,7 +1233,9 @@ class TxtAutoKeyboardService : InputMethodService() {
                     saveLinesToDisk(lines)
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            // file read fail ho to lines empty rahengi
+        }
     }
 
     private fun getDeviceCode(): String {
@@ -1297,12 +1310,14 @@ class TxtAutoKeyboardService : InputMethodService() {
                 val url = "https://wa.me/918708332050?text=${Uri.encode(msg)}"
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                        setPackage("com.whatsapp"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        setPackage("com.whatsapp")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     })
                 } catch (e: Exception) {
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                            setPackage("com.whatsapp.w4b"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            setPackage("com.whatsapp.w4b")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         })
                     } catch (e2: Exception) {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
@@ -1358,7 +1373,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             gravity = Gravity.CENTER
         }
 
-        tvKeyDisplay = TextView(this).apply {
+        val display = TextView(this).apply {
             text = "• • • •"
             setTextColor(Color.CYAN)
             textSize = 24f
@@ -1366,9 +1381,10 @@ class TxtAutoKeyboardService : InputMethodService() {
             gravity = Gravity.CENTER
             setPadding(0, dp(6f).toInt(), 0, dp(6f).toInt())
         }
+        tvKeyDisplay = display
 
         root.addView(tvTitle)
-        root.addView(tvKeyDisplay)
+        root.addView(display)
 
         val keypadRows = listOf(
             listOf("1", "2", "3"),
@@ -1393,12 +1409,18 @@ class TxtAutoKeyboardService : InputMethodService() {
                 )
                 b.setOnClickListener {
                     when (k) {
-                        "DEL" -> if (enteredKey.isNotEmpty()) { enteredKey = enteredKey.dropLast(1); updateKeyDisplay() }
+                        "DEL" -> if (enteredKey.isNotEmpty()) {
+                            enteredKey = enteredKey.dropLast(1)
+                            updateKeyDisplay()
+                        }
                         "PASTE" -> {
                             enteredKey = getClipboardText().trim().filter { it.isDigit() }.take(4)
                             updateKeyDisplay()
                         }
-                        else -> if (enteredKey.length < 4) { enteredKey += k; updateKeyDisplay() }
+                        else -> if (enteredKey.length < 4) {
+                            enteredKey += k
+                            updateKeyDisplay()
+                        }
                     }
                 }
                 row.addView(b)
@@ -1413,12 +1435,19 @@ class TxtAutoKeyboardService : InputMethodService() {
             }
         }
         val btnBack = createKeyView(
-            "⬅ Back", 0xFF334155.toInt(), Color.WHITE, Color.TRANSPARENT, 0, dp(10f), 15f, 1f, 0, currentAccent, false
+            label = "⬅ Back", bgColor = 0xFF334155.toInt(), textColor = Color.WHITE,
+            strokeColor = Color.TRANSPARENT, strokePx = 0, cornerPx = dp(10f),
+            textSizeSp = 15f, weight = 1f, lighting = 0, accent = currentAccent, haptic = false
         )
-        btnBack.setOnClickListener { showingKeyEntry = false; setInputView(onCreateInputView()) }
+        btnBack.setOnClickListener {
+            showingKeyEntry = false
+            setInputView(onCreateInputView())
+        }
 
         val btnVerify = createKeyView(
-            "✅ Verify", 0xFF22C55E.toInt(), Color.WHITE, Color.TRANSPARENT, 0, dp(10f), 15f, 1f, 0, currentAccent, false
+            label = "✅ Verify", bgColor = 0xFF22C55E.toInt(), textColor = Color.WHITE,
+            strokeColor = Color.TRANSPARENT, strokePx = 0, cornerPx = dp(10f),
+            textSizeSp = 15f, weight = 1f, lighting = 0, accent = currentAccent, haptic = false
         )
         btnVerify.setOnClickListener {
             if (enteredKey.trim() == makeKey(code)) {
@@ -1438,7 +1467,8 @@ class TxtAutoKeyboardService : InputMethodService() {
     }
 
     private fun updateKeyDisplay() {
-        tvKeyDisplay?.text = enteredKey.padEnd(4, '•').toCharArray().joinToString(" ")
+        val tv = tvKeyDisplay ?: return
+        tv.text = enteredKey.padEnd(4, '•').toCharArray().joinToString(" ")
     }
 
     private fun applyAlpha(color: Int, percent: Int): Int {
@@ -1456,8 +1486,5 @@ class TxtAutoKeyboardService : InputMethodService() {
         private var pendingQueue: List<String> = emptyList()
         private var cachedBgPath: String? = null
         private var cachedBgBitmap: Bitmap? = null
-
-        fun replaceQueue(newLines: List<String>) { pendingQueue = newLines }
-        fun getQueue(): List<String> = pendingQueue
     }
 }
