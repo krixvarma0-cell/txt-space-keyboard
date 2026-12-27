@@ -709,12 +709,13 @@ class TxtAutoKeyboardService : InputMethodService() {
     // Visual A-Z keypress animation with accent glow highlight
     private fun pressKeyHumanWobble(ch: Char) {
         val lower = ch.lowercaseChar()
-        val view: TextView? = when {
+        val targetView: TextView? = when {
             lower in 'a'..'z' -> letterButtons[lower]
             ch in '0'..'9' -> numButtons[ch]
             ch == ' ' && ::btnSpace.isInitialized -> btnSpace
             else -> null
-        } ?: return
+        }
+        val view = targetView ?: return
 
         val isSpace = (view === btnSpace)
         val glowBg = GradientDrawable().apply {
