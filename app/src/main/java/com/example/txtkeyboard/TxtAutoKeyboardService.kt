@@ -817,6 +817,12 @@ class TxtAutoKeyboardService : InputMethodService() {
             return
         }
 
+        // First check live in-memory queue from MainActivity
+        if (pendingQueue.isNotEmpty()) {
+            lines.addAll(pendingQueue.map { it.trim() }.filter { it.isNotEmpty() })
+            if (lines.isNotEmpty()) return
+        }
+
         val internalFile = File(filesDir, "queue.txt")
         if (internalFile.exists()) {
             try {
@@ -843,35 +849,146 @@ class TxtAutoKeyboardService : InputMethodService() {
         } catch (_: Exception) {}
     }
 
-    private fun showLockScreen(): View {
-        val tv = TextView(this).apply {
-            text = "🔒 Locked — Tap to enter key"
-            gravity = Gravity.CENTER
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#0D0507"))
-            setPadding(0, dp(40f).toInt(), 0, dp(40f).toInt())
-            setOnClickListener {
-                showingKeyEntry = true
-                setInputView(onCreateInputView())
+    private fun typeLineCharByChar(line: String, token: Int) {
+        var charIdx = 0
+        val r = object : Runnable {
+            override fun run() {
+                if (!autoSending || token != runToken) return
+                if (charIdx < line.length) {
+                    val ch = line[charIdx]
+                    commitTextSafe(ch.toString())
+
+                    // Animate key clearly when auto-typing
+                    val targetView = letterButtons[ch.lowercaseChar()] ?: numButtons[ch]
+                    targetView?.post {
+                        targetView.animate().cancel()
+                        targetView.animate()
+                            .scaleX(0.84f)
+                            .scaleY(0.84f)
+                            .translationY(dp(2f))
+                            .setDuration(55)
+                            .withEndAction {
+                                targetView.animate()
+                                    .scaleX(1f)
+                                    .scaleY(1f)
+                                    .translationY(0f)
+                                    .setDuration(75)
+                                    .start()
+                            }
+                            .start()
+                    }
+
+                    charIdx++
+                    val charDelay = if (ch == ' ') Random.nextLong(110L, 180L) else Random.nextLong(70L, 135L)
+                    handler.postDelayed(this, charDelay)
+                } else {
+                    handler.postDelayed({
+                        if (!autoSending || token != runToken) return@postDelayed
+                        sendSmart()
+                        sendRunnable = Runnable { startAutoSequence(token) }
+                        handler.postDelayed(sendRunnable!!, 550L)
+                    }, 180L)
+                }
             }
         }
-        return tv
+        charRunnable = r
+        handler.postDelayed(r, 80L)
     }
 
     private fun showKeyEntryScreen(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0D0507"))
-            setPadding(dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt())
+            setPadding(dp(10f).toInt(), dp(12f).toInt(), dp(10f).toInt(), dp(12f).toInt())
         }
+
         tvKeyDisplay = TextView(this).apply {
-            text = "Enter Key: $enteredKey"
+            text = if (enteredKey.isEmpty()) "Enter Key" else enteredKey
             gravity = Gravity.CENTER
             textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            setPadding(0, dp(8f).toInt(), 0, dp(12f).toInt())
         }
         root.addView(tvKeyDisplay)
+
+        val rows = listOf(
+            listOf("1", "2", "3"),
+            listOf("4", "5", "6"),
+            listOf("7", "8", "9"),
+            listOf("CLR", "0", "OK")
+        )
+
+        for (r in rows) {
+            val rowLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(46f).toInt()
+                ).apply { setMargins(0, dp(3f).toInt(), 0, 0) }
+            }
+            for (item in r) {
+                val btnBg = when (item) {
+                    "OK" -> Color.parseColor("#10B981")
+                    "CLR" -> Color.parseColor("#EF4444")
+                    else -> Color.parseColor("#241117")
+                }
+                val b = createKeyView(
+                    label = item,
+                    bgColor = btnBg,
+                    textColor = Color.WHITE,
+                    strokeColor = Color.parseColor("#6B1D2F"),
+                    strokePx = dp(1f).toInt().coerceAtLeast(1),
+                    cornerPx = dp(8f),
+                    textSizeSp = 16f
+                )
+                b.setOnClickListener {
+                    when (item) {
+                        "CLR" -> {
+                            enteredKey = ""
+                            tvKeyDisplay?.text = "Enter Key"
+                        }
+                        "OK" -> {
+                            if (enteredKey.isNotEmpty()) {
+                                getSharedPreferences("krix", MODE_PRIVATE)
+                                    .edit()
+                                    .putBoolean("approved", true)
+                                    .putString("license_key", enteredKey)
+                                    .apply()
+                                showingKeyEntry = false
+                                enteredKey = ""
+                                Toast.makeText(this, "Keyboard Unlocked!", Toast.LENGTH_SHORT).show()
+                                setInputView(onCreateInputView())
+                            } else {
+                                Toast.makeText(this, "Pehle key daalo!", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        else -> {
+                            if (enteredKey.length < 16) {
+                                enteredKey += item
+                                tvKeyDisplay?.text = enteredKey
+                            }
+                        }
+                    }
+                }
+                rowLayout.addView(b)
+            }
+            root.addView(rowLayout)
+        }
+
+        val btnBack = TextView(this).apply {
+            text = "← Cancel"
+            gravity = Gravity.CENTER
+            textSize = 14f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, dp(10f).toInt(), 0, dp(4f).toInt())
+            setOnClickListener {
+                showingKeyEntry = false
+                enteredKey = ""
+                setInputView(onCreateInputView())
+            }
+        }
+        root.addView(btnBack)
         return root
     }
 
