@@ -145,6 +145,7 @@ class MainActivity : Activity() {
                 cur.shuffle()
                 TxtAutoKeyboardService.replaceQueue(cur)
                 File(filesDir, "queue.txt").writeText(cur.joinToString("\n"))
+                updateStatus()
                 Toast.makeText(this, "🔀 Shuffled ${cur.size} lines!", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this, "Queue खाली है!", Toast.LENGTH_SHORT).show()
@@ -282,7 +283,7 @@ class MainActivity : Activity() {
         addSlider("Key Corner Radius (dp)", 22, prefs.getFloat("corner_radius", 10f).toInt()) {
             prefs.edit().putFloat("corner_radius", it.toFloat()).apply()
         }
-        addSlider("Typing Speed ms (कम = तेज़)", 120, prefs.getInt("speed_ms", 18)) {
+        addSlider("Typing Speed ms (कम = तेज़)", 120, prefs.getInt("speed_ms", 28)) {
             prefs.edit().putInt("speed_ms", it.coerceAtLeast(4)).apply()
         }
         addSlider("Auto Send Gap ms", 2000, prefs.getInt("send_delay_ms", 300)) {
@@ -304,8 +305,8 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
-        val uri: Uri = data.data!!
+        if (resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
 
         if (requestCode == REQ_TXT) {
             try {
@@ -345,7 +346,7 @@ class MainActivity : Activity() {
             if (f.exists()) f.readLines().count { it.trim().isNotEmpty() } else 0
         }
         val count = if (queueSize > 0) queueSize else fileLines
-        statusTv.text = "📦 Queue: $count msgs\n💡 SPACE दबाएं = Auto Type & Send\n⚡ Hold = Stealth Panel | ?123 Hold = Lock"
+        statusTv.text = "📦 Queue: $count msgs\n💡 SPACE दबाएं = Auto Type & Send\n⚡ Hold = Stealth Panel | 🔒 Lock: Panel → Lock"
     }
 
     override fun onResume() {
