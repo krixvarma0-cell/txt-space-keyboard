@@ -137,6 +137,11 @@ class TxtAutoKeyboardService : InputMethodService() {
         return buildModernKeyboard()
     }
 
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        setInputView(onCreateInputView())
+    }
+
     override fun onWindowHidden() {
         super.onWindowHidden()
         if (autoSending) {
