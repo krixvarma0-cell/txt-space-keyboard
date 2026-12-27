@@ -47,7 +47,9 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     private val lines = ArrayList<String>()
     private var currentIndex = 0
-    private var autoSending = false
+
+    // 0 = OFF, 1 = PASTE (1-shot), 2 = TYPE (A-Z animated word-by-word)
+    private var autoMode = 0
     private var isShift = false
     private var isSymbolMode = false
     private var isEmojiMode = false
@@ -61,7 +63,6 @@ class TxtAutoKeyboardService : InputMethodService() {
     private var symbolContainer: LinearLayout? = null
     private var emojiContainer: LinearLayout? = null
 
-    // Non-null lateinit vars for primary keyboard control buttons
     private lateinit var btnSpace: TextView
     private lateinit var btnAuto: TextView
     private lateinit var btnShift: TextView
@@ -69,8 +70,11 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     private val letterButtons = HashMap<Char, TextView>()
     private val numButtons = HashMap<Char, TextView>()
-    private var currentAccent = 0xFFEF4444.toInt()
-    private var currentKeyText = Color.WHITE
+    private var currentAccent = 0xFF3B82F6.toInt()
+    private var currentKeyText = 0xFFF8FAFC.toInt()
+    private var currentKeyBg = 0xFF1E293B.toInt()
+    private var currentStrokeColor = 0xFF334155.toInt()
+    private var currentCornerPx = 0f
 
     private var showingKeyEntry = false
     private var showingControlPanel = false
@@ -84,6 +88,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         val bgStart: Int,
         val bgEnd: Int,
         val keyBg: Int,
+        val funcKeyBg: Int,
         val keyText: Int,
         val borderColor: Int,
         val accent: Int,
@@ -91,13 +96,11 @@ class TxtAutoKeyboardService : InputMethodService() {
     )
 
     private val themes = listOf(
-        ThemeConfig("Clean White", 0xFFF1F5F9.toInt(), 0xFFE2E8F0.toInt(), 0xFFFFFFFF.toInt(), 0xFF1F2937.toInt(), 0xFFCBD5E1.toInt(), 0xFFE11D48.toInt(), 0xFFF8FAFC.toInt()),
-        ThemeConfig("Akaza Crimson", 0xFF0D0507.toInt(), 0xFF1A0B10.toInt(), 0xFF241117.toInt(), 0xFFF8FAFC.toInt(), 0xFF6B1D2F.toInt(), 0xFFEF4444.toInt(), 0xFF190A0F.toInt()),
-        ThemeConfig("Slate Emerald", 0xFF0B1220.toInt(), 0xFF111C2E.toInt(), 0xFF1E293B.toInt(), 0xFFF1F5F9.toInt(), 0xFF334155.toInt(), 0xFF10B981.toInt(), 0xFF162236.toInt()),
-        ThemeConfig("Brushed Titanium", 0xFF09131C.toInt(), 0xFF122535.toInt(), 0xFF19344A.toInt(), 0xFFE2E8F0.toInt(), 0xFF2E597D.toInt(), 0xFF0EA5E9.toInt(), 0xFF11283B.toInt()),
-        ThemeConfig("Classic Blue", 0xFFDCE4EE.toInt(), 0xFFCBD5E1.toInt(), 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), 0xFF94A3B8.toInt(), 0xFF2563EB.toInt(), 0xFFE2E8F0.toInt()),
-        ThemeConfig("Glass Mesh", 0xFF151D26.toInt(), 0xFF242F3D.toInt(), 0xD9F1F5F9.toInt(), 0xFF0F172A.toInt(), 0x99FFFFFF.toInt(), 0xFF334155.toInt(), 0xCCFFFFFF.toInt()),
-        ThemeConfig("Cyber Neon", 0xFF07020D.toInt(), 0xFF16052B.toInt(), 0xFF220A3F.toInt(), 0xFFF0ABFC.toInt(), 0xFFA855F7.toInt(), 0xFF00F5D4.toInt(), 0xFF190733.toInt())
+        ThemeConfig("Obsidian Pro", 0xFF0A0F1A.toInt(), 0xFF111827.toInt(), 0xFF1E293B.toInt(), 0xFF162032.toInt(), 0xFFF8FAFC.toInt(), 0xFF334155.toInt(), 0xFF3B82F6.toInt(), 0xFF1E293B.toInt()),
+        ThemeConfig("Carbon Crimson", 0xFF0D0507.toInt(), 0xFF1A0B10.toInt(), 0xFF26131A.toInt(), 0xFF1D0D13.toInt(), 0xFFF8FAFC.toInt(), 0xFF6B1D2F.toInt(), 0xFFEF4444.toInt(), 0xFF211016.toInt()),
+        ThemeConfig("Pure Studio", 0xFFEFF3F8.toInt(), 0xFFE2E8F0.toInt(), 0xFFFFFFFF.toInt(), 0xFFD5DCE6.toInt(), 0xFF0F172A.toInt(), 0xFFCBD5E1.toInt(), 0xFF2563EB.toInt(), 0xFFFFFFFF.toInt()),
+        ThemeConfig("Emerald Stealth", 0xFF061311.toInt(), 0xFF0B211E.toInt(), 0xFF12322D.toInt(), 0xFF0D2622.toInt(), 0xFFECFDF5.toInt(), 0xFF1F544C.toInt(), 0xFF10B981.toInt(), 0xFF102C28.toInt()),
+        ThemeConfig("Cyber Violet", 0xFF090312.toInt(), 0xFF150828.toInt(), 0xFF220E3F.toInt(), 0xFF1A0A31.toInt(), 0xFFF5F3FF.toInt(), 0xFF6D28D9.toInt(), 0xFFA855F7.toInt(), 0xFF1E0C38.toInt())
     )
 
     override fun onCreateInputView(): View {
@@ -117,13 +120,17 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     override fun onWindowHidden() {
         super.onWindowHidden()
-        if (autoSending) {
-            autoSending = false
-            runToken++
-            handler.removeCallbacksAndMessages(null)
-            cleanupWrongChar()
-            if (::btnSpace.isInitialized) updateAutoUi()
+        if (autoMode != 0) {
+            stopAutoMode()
         }
+    }
+
+    private fun stopAutoMode() {
+        autoMode = 0
+        runToken++
+        handler.removeCallbacksAndMessages(null)
+        cleanupWrongChar()
+        if (::btnSpace.isInitialized) updateAutoUi()
     }
 
     private fun cleanupWrongChar() {
@@ -136,35 +143,28 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     private fun buildModernKeyboard(): View {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
-        val themeIndex = prefs.getInt("theme_index", 1).coerceIn(0, themes.size - 1)
+        val themeIndex = prefs.getInt("theme_index", 0).coerceIn(0, themes.size - 1)
         val theme = themes[themeIndex]
         currentAccent = theme.accent
         currentKeyText = theme.keyText
 
-        val bgOpacity = prefs.getInt("bg_opacity", 95)
-        val keyOpacity = prefs.getInt("key_opacity", 92)
-        val cornerDp = prefs.getFloat("corner_radius", 10f)
-        val borderStyle = prefs.getInt("border_style", 2)
+        val bgOpacity = prefs.getInt("bg_opacity", 98)
+        val keyOpacity = prefs.getInt("key_opacity", 96)
+        val cornerDp = prefs.getFloat("corner_radius", 12f)
+        currentCornerPx = dp(cornerDp)
         val showNumRow = prefs.getBoolean("permanent_num_row", true)
-        val lighting = prefs.getInt("lighting_effect", 0)
         val haptic = prefs.getBoolean("haptic", true)
 
         val bgStart = applyAlpha(theme.bgStart, bgOpacity)
         val bgEnd = applyAlpha(theme.bgEnd, bgOpacity)
         val keyBg = applyAlpha(theme.keyBg, keyOpacity)
+        val funcKeyBg = applyAlpha(theme.funcKeyBg, keyOpacity)
         val spaceBg = applyAlpha(theme.spaceBg, keyOpacity)
-        val strokeColor = when (borderStyle) {
-            0 -> Color.TRANSPARENT
-            1 -> applyAlpha(theme.borderColor, 35)
-            2 -> applyAlpha(theme.borderColor, 65)
-            else -> theme.borderColor
-        }
-        val strokePx = when (borderStyle) {
-            0 -> 0
-            1 -> dp(0.6f).toInt().coerceAtLeast(1)
-            2 -> dp(1.0f).toInt().coerceAtLeast(1)
-            else -> dp(1.5f).toInt().coerceAtLeast(2)
-        }
+        val strokeColor = applyAlpha(theme.borderColor, 55)
+        val strokePx = dp(0.9f).toInt().coerceAtLeast(1)
+
+        currentKeyBg = keyBg
+        currentStrokeColor = strokeColor
 
         letterButtons.clear()
         numButtons.clear()
@@ -189,7 +189,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             }
             frame.addView(iv)
             val dim = View(this).apply {
-                setBackgroundColor(applyAlpha(theme.bgStart, 35))
+                setBackgroundColor(applyAlpha(theme.bgStart, 45))
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
@@ -202,11 +202,11 @@ class TxtAutoKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             if (customBg == null) {
                 background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
+                    GradientDrawable.Orientation.TOP_BOTTOM,
                     intArrayOf(bgStart, bgEnd)
                 )
             }
-            setPadding(dp(4f).toInt(), dp(4f).toInt(), dp(4f).toInt(), dp(4f).toInt())
+            setPadding(dp(5f).toInt(), dp(6f).toInt(), dp(5f).toInt(), dp(8f).toInt())
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
@@ -217,8 +217,8 @@ class TxtAutoKeyboardService : InputMethodService() {
             val numRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(40f).toInt()
-                )
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(38f).toInt()
+                ).apply { setMargins(0, 0, 0, dp(2f).toInt()) }
             }
             val nums = listOf('1','2','3','4','5','6','7','8','9','0')
             val syms = listOf("!","@","#","$","%","^","&","*","(",")")
@@ -226,14 +226,12 @@ class TxtAutoKeyboardService : InputMethodService() {
                 val ch = nums[i]
                 val b = createKeyView(
                     label = makeSuperscriptLabel(ch.toString(), syms[i]),
-                    bgColor = keyBg,
+                    bgColor = funcKeyBg,
                     textColor = theme.keyText,
                     strokeColor = strokeColor,
                     strokePx = strokePx,
-                    cornerPx = dp(cornerDp),
-                    textSizeSp = 16f,
-                    lighting = lighting,
-                    accent = theme.accent,
+                    cornerPx = currentCornerPx,
+                    textSizeSp = 15f,
                     haptic = haptic
                 )
                 b.setOnClickListener { commitTextSafe(ch.toString()) }
@@ -252,9 +250,9 @@ class TxtAutoKeyboardService : InputMethodService() {
             )
         }
 
-        qwertyContainer = buildQWERTYContainer(keyBg, theme.keyText, strokeColor, strokePx, cornerDp, lighting, theme.accent, haptic)
-        symbolContainer = buildSymbolContainer(keyBg, theme.keyText, strokeColor, strokePx, cornerDp, lighting, theme.accent, haptic)
-        emojiContainer = buildEmojiContainer(keyBg, theme.keyText, strokeColor, strokePx, cornerDp, lighting, theme.accent, haptic)
+        qwertyContainer = buildQWERTYContainer(keyBg, funcKeyBg, theme.keyText, strokeColor, strokePx, cornerDp, haptic)
+        symbolContainer = buildSymbolContainer(keyBg, theme.keyText, strokeColor, strokePx, cornerDp, haptic)
+        emojiContainer = buildEmojiContainer(keyBg, theme.keyText, strokeColor, strokePx, cornerDp, haptic)
 
         middleContainer.addView(qwertyContainer)
         middleContainer.addView(symbolContainer)
@@ -265,79 +263,72 @@ class TxtAutoKeyboardService : InputMethodService() {
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46f).toInt()
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48f).toInt()
             )
-            setPadding(0, dp(3f).toInt(), 0, 0)
+            setPadding(0, dp(4f).toInt(), 0, 0)
         }
 
         btnMode = createKeyView(
-            label = "?123", bgColor = spaceBg, textColor = theme.keyText,
-            strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            textSizeSp = 14f, weight = 1.2f, lighting = lighting, accent = theme.accent, haptic = haptic
+            label = "?123", bgColor = funcKeyBg, textColor = theme.keyText,
+            strokeColor = strokeColor, strokePx = strokePx, cornerPx = currentCornerPx,
+            textSizeSp = 13f, weight = 1.25f, haptic = haptic, isBold = true
         )
         btnMode.setOnClickListener { toggleMiddleMode(MODE_SYMBOL) }
         btnMode.setOnLongClickListener { panicStealthLock(); true }
 
         val btnEmoji = createKeyView(
-            label = "😊", bgColor = spaceBg, textColor = theme.keyText,
-            strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            textSizeSp = 17f, weight = 0.85f, lighting = lighting, accent = theme.accent, haptic = haptic
+            label = "😊", bgColor = funcKeyBg, textColor = theme.keyText,
+            strokeColor = strokeColor, strokePx = strokePx, cornerPx = currentCornerPx,
+            textSizeSp = 16f, weight = 0.85f, haptic = haptic
         )
         btnEmoji.setOnClickListener { toggleMiddleMode(MODE_EMOJI) }
         btnEmoji.setOnLongClickListener { quickPasteFromClipboard(); true }
 
         btnAuto = createKeyView(
-            label = "⚡",
-            bgColor = spaceBg,
+            label = "⚙",
+            bgColor = funcKeyBg,
             textColor = theme.keyText,
-            strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            textSizeSp = 17f, weight = 0.85f, lighting = lighting, accent = theme.accent, haptic = haptic
+            strokeColor = strokeColor, strokePx = strokePx, cornerPx = currentCornerPx,
+            textSizeSp = 16f, weight = 0.85f, haptic = haptic
         )
-        btnAuto.setOnClickListener { toggleAutoSend() }
+        btnAuto.setOnClickListener { cycleSpaceAutoMode() }
         btnAuto.setOnLongClickListener {
             showingControlPanel = true
             setInputView(onCreateInputView())
             true
         }
 
-        val btnComma = createKeyView(
-            label = ",", bgColor = spaceBg, textColor = theme.keyText,
-            strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            weight = 0.75f, lighting = lighting, accent = theme.accent, haptic = haptic
-        )
-        btnComma.setOnClickListener { commitTextSafe(",") }
-
         btnSpace = createKeyView(
             label = "SPACE",
             bgColor = spaceBg, textColor = theme.keyText,
-            strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            textSizeSp = 13f, weight = 2.9f, lighting = lighting, accent = theme.accent, haptic = haptic
+            strokeColor = strokeColor, strokePx = strokePx, cornerPx = currentCornerPx,
+            textSizeSp = 12.5f, weight = 3.5f, haptic = haptic, isBold = true
         )
         attachSpacebarTouch(btnSpace, haptic)
 
         val btnDot = createKeyView(
-            label = ".", bgColor = spaceBg, textColor = theme.keyText,
-            strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            weight = 0.75f, lighting = lighting, accent = theme.accent, haptic = haptic
+            label = ".", bgColor = funcKeyBg, textColor = theme.keyText,
+            strokeColor = strokeColor, strokePx = strokePx, cornerPx = currentCornerPx,
+            textSizeSp = 18f, weight = 0.8f, haptic = haptic, isBold = true
         )
         btnDot.setOnClickListener { commitTextSafe(".") }
 
         val btnEnter = createKeyView(
             label = "➤", bgColor = theme.accent, textColor = Color.WHITE,
-            strokeColor = Color.TRANSPARENT, strokePx = 0, cornerPx = dp(cornerDp),
-            weight = 1.15f, lighting = 0, accent = theme.accent, haptic = haptic
+            strokeColor = Color.TRANSPARENT, strokePx = 0, cornerPx = currentCornerPx,
+            textSizeSp = 18f, weight = 1.25f, haptic = haptic, isBold = true
         )
         btnEnter.setOnClickListener { sendSmart() }
         btnEnter.setOnLongClickListener {
             val loop = prefs.getBoolean("loop_mode", false)
             prefs.edit().putBoolean("loop_mode", !loop).apply()
+            Toast.makeText(this, if (!loop) "🔁 Loop ON" else "Loop OFF", Toast.LENGTH_SHORT).show()
             true
         }
 
         bottomRow.addView(btnMode)
         bottomRow.addView(btnEmoji)
         bottomRow.addView(btnAuto)
-        bottomRow.addView(btnComma)
         bottomRow.addView(btnSpace)
         bottomRow.addView(btnDot)
         bottomRow.addView(btnEnter)
@@ -356,8 +347,8 @@ class TxtAutoKeyboardService : InputMethodService() {
     }
 
     private fun buildQWERTYContainer(
-        keyBg: Int, textColor: Int, strokeColor: Int, strokePx: Int,
-        cornerDp: Float, lighting: Int, accent: Int, haptic: Boolean
+        keyBg: Int, funcKeyBg: Int, textColor: Int, strokeColor: Int, strokePx: Int,
+        cornerDp: Float, haptic: Boolean
     ): LinearLayout {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -369,7 +360,7 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         val r1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f).toInt()).apply {
                 setMargins(0, dp(3f).toInt(), 0, 0)
             }
         }
@@ -377,7 +368,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             val b = createKeyView(
                 label = c.toString(), bgColor = keyBg, textColor = textColor,
                 strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-                lighting = lighting, accent = accent, haptic = haptic
+                textSizeSp = 19f, haptic = haptic
             )
             b.setOnClickListener { handleLetterClick(c) }
             letterButtons[c] = b
@@ -387,16 +378,16 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         val r2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
-                setMargins(0, dp(3f).toInt(), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f).toInt()).apply {
+                setMargins(0, dp(4f).toInt(), 0, 0)
             }
-            setPadding(dp(12f).toInt(), 0, dp(12f).toInt(), 0)
+            setPadding(dp(16f).toInt(), 0, dp(16f).toInt(), 0)
         }
         for (c in "asdfghjkl") {
             val b = createKeyView(
                 label = c.toString(), bgColor = keyBg, textColor = textColor,
                 strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-                lighting = lighting, accent = accent, haptic = haptic
+                textSizeSp = 19f, haptic = haptic
             )
             b.setOnClickListener { handleLetterClick(c) }
             letterButtons[c] = b
@@ -406,14 +397,14 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         val r3 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
-                setMargins(0, dp(3f).toInt(), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f).toInt()).apply {
+                setMargins(0, dp(4f).toInt(), 0, 0)
             }
         }
         btnShift = createKeyView(
-            label = "⇧", bgColor = applyAlpha(0xFF94A3B8.toInt(), 75), textColor = textColor,
+            label = "⇧", bgColor = funcKeyBg, textColor = textColor,
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            weight = 1.35f, lighting = lighting, accent = accent, haptic = haptic
+            textSizeSp = 18f, weight = 1.45f, haptic = haptic
         )
         btnShift.setOnClickListener {
             isShift = !isShift
@@ -425,7 +416,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             val b = createKeyView(
                 label = c.toString(), bgColor = keyBg, textColor = textColor,
                 strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-                lighting = lighting, accent = accent, haptic = haptic
+                textSizeSp = 19f, haptic = haptic
             )
             b.setOnClickListener { handleLetterClick(c) }
             letterButtons[c] = b
@@ -433,9 +424,9 @@ class TxtAutoKeyboardService : InputMethodService() {
         }
 
         val btnBack = createKeyView(
-            label = "⌫", bgColor = applyAlpha(0xFF94A3B8.toInt(), 75), textColor = textColor,
+            label = "⌫", bgColor = funcKeyBg, textColor = textColor,
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            weight = 1.35f, lighting = lighting, accent = accent, haptic = haptic
+            textSizeSp = 18f, weight = 1.45f, haptic = haptic
         )
         attachBackspaceTouch(btnBack, haptic)
         r3.addView(btnBack)
@@ -517,7 +508,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (!spaceTouchActive || autoSending) return@setOnTouchListener true
+                    if (!spaceTouchActive || autoMode != 0) return@setOnTouchListener true
                     val dx = event.rawX - spaceDownX
                     if (abs(dx) > dp(20f)) {
                         spaceMoved = true
@@ -534,7 +525,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                     view.animate().scaleX(1f).scaleY(1f).setDuration(50).start()
                     spaceTouchActive = false
                     if (event.action == MotionEvent.ACTION_UP && !spaceMoved) {
-                        toggleAutoSend()
+                        cycleSpaceAutoMode()
                     }
                     true
                 }
@@ -582,7 +573,7 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     private fun buildSymbolContainer(
         keyBg: Int, textColor: Int, strokeColor: Int, strokePx: Int,
-        cornerDp: Float, lighting: Int, accent: Int, haptic: Boolean
+        cornerDp: Float, haptic: Boolean
     ): LinearLayout {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -596,7 +587,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         for (rowList in rows) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f).toInt()).apply {
                     setMargins(0, dp(3f).toInt(), 0, 0)
                 }
             }
@@ -604,7 +595,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                 val b = createKeyView(
                     label = sym, bgColor = keyBg, textColor = textColor,
                     strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-                    lighting = lighting, accent = accent, haptic = haptic
+                    haptic = haptic
                 )
                 b.setOnClickListener { commitTextSafe(sym) }
                 row.addView(b)
@@ -616,7 +607,7 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     private fun buildEmojiContainer(
         keyBg: Int, textColor: Int, strokeColor: Int, strokePx: Int,
-        cornerDp: Float, lighting: Int, accent: Int, haptic: Boolean
+        cornerDp: Float, haptic: Boolean
     ): LinearLayout {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -630,7 +621,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         for (rowList in rows) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f).toInt()).apply {
                     setMargins(0, dp(3f).toInt(), 0, 0)
                 }
             }
@@ -638,7 +629,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                 val b = createKeyView(
                     label = em, bgColor = keyBg, textColor = textColor,
                     strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-                    textSizeSp = 18f, lighting = lighting, accent = accent, haptic = haptic
+                    textSizeSp = 19f, haptic = haptic
                 )
                 b.setOnClickListener { commitTextSafe(em) }
                 row.addView(b)
@@ -657,22 +648,22 @@ class TxtAutoKeyboardService : InputMethodService() {
         cornerPx: Float,
         textSizeSp: Float = 18f,
         weight: Float = 1f,
-        lighting: Int,
-        accent: Int,
-        haptic: Boolean
+        haptic: Boolean,
+        isBold: Boolean = false
     ): TextView {
         return TextView(this).apply {
             text = label
             gravity = Gravity.CENTER
             setTextColor(textColor)
             textSize = textSizeSp
+            if (isBold) setTypeface(null, Typeface.BOLD)
             includeFontPadding = false
             isClickable = true
             isFocusable = true
             setPadding(0, 0, 0, 0)
-            background = buildKeyStateDrawable(bgColor, strokePx, strokeColor, cornerPx, lighting, accent)
+            background = buildKeyStateDrawable(bgColor, strokePx, strokeColor, cornerPx)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                setMargins(dp(2f).toInt(), 0, dp(2f).toInt(), 0)
+                setMargins(dp(2.5f).toInt(), 0, dp(2.5f).toInt(), 0)
             }
             setOnTouchListener { v, ev ->
                 when (ev.action) {
@@ -690,29 +681,17 @@ class TxtAutoKeyboardService : InputMethodService() {
     }
 
     private fun buildKeyStateDrawable(
-        bgColor: Int, strokePx: Int, strokeColor: Int,
-        cornerPx: Float, lighting: Int, accent: Int
+        bgColor: Int, strokePx: Int, strokeColor: Int, cornerPx: Float
     ): StateListDrawable {
-        val effectiveStroke = when (lighting) {
-            1 -> dp(1.2f).toInt().coerceAtLeast(2)
-            2 -> dp(1.5f).toInt().coerceAtLeast(2)
-            else -> strokePx
-        }
-        val effectiveColor = when (lighting) {
-            1 -> applyAlpha(accent, 90)
-            2 -> accent
-            else -> strokeColor
-        }
-
         val normal = GradientDrawable().apply {
             setColor(bgColor)
             cornerRadius = cornerPx
-            if (effectiveStroke > 0) setStroke(effectiveStroke, effectiveColor)
+            if (strokePx > 0) setStroke(strokePx, strokeColor)
         }
         val pressed = GradientDrawable().apply {
             setColor(lightenColor(bgColor, 1.35f))
             cornerRadius = cornerPx
-            if (effectiveStroke > 0) setStroke(effectiveStroke, effectiveColor)
+            if (strokePx > 0) setStroke(strokePx, currentAccent)
         }
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), pressed)
@@ -727,6 +706,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         return Color.argb(Color.alpha(color), r, g, b)
     }
 
+    // Visual A-Z keypress animation with accent glow highlight
     private fun pressKeyHumanWobble(ch: Char) {
         val lower = ch.lowercaseChar()
         val view: TextView? = when {
@@ -736,44 +716,63 @@ class TxtAutoKeyboardService : InputMethodService() {
             else -> null
         } ?: return
 
-        val tilt = if (Random.nextBoolean()) Random.nextFloat() * 3.5f + 1.5f else -(Random.nextFloat() * 3.5f + 1.5f)
-        view?.animate()?.cancel()
-        view?.animate()
-            ?.scaleX(0.86f)
-            ?.scaleY(0.86f)
-            ?.rotation(tilt)
-            ?.translationY(dp(2.5f))
-            ?.setDuration(38)
-            ?.withEndAction {
-                view?.animate()
-                    ?.scaleX(1f)
-                    ?.scaleY(1f)
-                    ?.rotation(0f)
-                    ?.translationY(0f)
-                    ?.setDuration(65)
-                    ?.start()
+        val isSpace = (view === btnSpace)
+        val glowBg = GradientDrawable().apply {
+            setColor(applyAlpha(currentAccent, 85))
+            cornerRadius = currentCornerPx
+            setStroke(dp(1.5f).toInt().coerceAtLeast(2), currentAccent)
+        }
+        val restoreBg = buildKeyStateDrawable(currentKeyBg, dp(0.9f).toInt().coerceAtLeast(1), currentStrokeColor, currentCornerPx)
+
+        val tilt = if (Random.nextBoolean()) Random.nextFloat() * 3.0f + 1.0f else -(Random.nextFloat() * 3.0f + 1.0f)
+        view.animate().cancel()
+        if (!isSpace) {
+            view.background = glowBg
+            view.setTextColor(Color.WHITE)
+        }
+        view.animate()
+            .scaleX(0.86f)
+            .scaleY(0.86f)
+            .rotation(if (isSpace) 0f else tilt)
+            .translationY(dp(2.5f))
+            .setDuration(42)
+            .withEndAction {
+                view.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .rotation(0f)
+                    .translationY(0f)
+                    .setDuration(75)
+                    .withEndAction {
+                        if (!isSpace) {
+                            view.background = restoreBg
+                            view.setTextColor(currentKeyText)
+                        }
+                    }
+                    .start()
             }
-            ?.start()
+            .start()
     }
 
     private fun showInKeyboardControlPanel(): View {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
-        val themeIndex = prefs.getInt("theme_index", 1).coerceIn(0, themes.size - 1)
+        val themeIndex = prefs.getInt("theme_index", 0).coerceIn(0, themes.size - 1)
         val theme = themes[themeIndex]
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
+                GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(theme.bgStart, theme.bgEnd)
             )
-            setPadding(dp(10f).toInt(), dp(8f).toInt(), dp(10f).toInt(), dp(8f).toInt())
+            setPadding(dp(10f).toInt(), dp(8f).toInt(), dp(10f).toInt(), dp(10f).toInt())
         }
 
         val header = TextView(this).apply {
-            text = "⚙️ Stealth V4 (Saved:${getSavedTxtCount()} | HumanWobble:${if (prefs.getBoolean("human_typo", true)) "ON" else "OFF"} | AntiBan:${if (prefs.getBoolean("antiban", true)) "ON" else "OFF"})"
+            text = "PRO PANEL • Lines: ${getSavedTxtCount()} • Speed: ${prefs.getInt("speed_ms", 32)}ms • Theme: ${theme.name}"
             setTextColor(theme.accent)
             textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(6f).toInt())
         }
@@ -790,8 +789,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                 val b = createKeyView(
                     label = label, bgColor = theme.keyBg, textColor = theme.keyText,
                     strokeColor = theme.borderColor, strokePx = dp(1f).toInt(),
-                    cornerPx = dp(8f), textSizeSp = 12.5f, lighting = 0,
-                    accent = theme.accent, haptic = false
+                    cornerPx = dp(10f), textSizeSp = 12f, haptic = false, isBold = true
                 )
                 b.setOnClickListener { action() }
                 row.addView(b)
@@ -800,12 +798,12 @@ class TxtAutoKeyboardService : InputMethodService() {
         }
 
         addGridRow(listOf(
-            "📂 Saved Load" to {
+            "📂 Load TXT" to {
                 loadTxtFile(forceReload = true)
                 showingControlPanel = false
                 setInputView(onCreateInputView())
             },
-            "📋 Clip Load" to {
+            "📋 Load Clip" to {
                 loadFromClipboard()
                 showingControlPanel = false
                 setInputView(onCreateInputView())
@@ -822,22 +820,22 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         addGridRow(listOf(
             "⚡ Speed" to {
-                val cur = prefs.getInt("speed_ms", 28)
+                val cur = prefs.getInt("speed_ms", 32)
                 val next = when {
-                    cur <= 20 -> 38
-                    cur <= 45 -> 65
-                    cur <= 80 -> 18
-                    else -> 28
+                    cur <= 22 -> 42
+                    cur <= 50 -> 70
+                    cur <= 85 -> 18
+                    else -> 32
                 }
                 prefs.edit().putInt("speed_ms", next).apply()
                 setInputView(onCreateInputView())
             },
-            "👆 HumanWobble:${if (prefs.getBoolean("human_typo", true)) "ON" else "OFF"}" to {
+            "👆 Typo:${if (prefs.getBoolean("human_typo", true)) "ON" else "OFF"}" to {
                 val cur = prefs.getBoolean("human_typo", true)
                 prefs.edit().putBoolean("human_typo", !cur).apply()
                 setInputView(onCreateInputView())
             },
-            "🛡️ AntiBan:${if (prefs.getBoolean("antiban", true)) "ON" else "OFF"}" to {
+            "🛡 AntiBan:${if (prefs.getBoolean("antiban", true)) "ON" else "OFF"}" to {
                 val cur = prefs.getBoolean("antiban", true)
                 prefs.edit().putBoolean("antiban", !cur).apply()
                 setInputView(onCreateInputView())
@@ -850,40 +848,26 @@ class TxtAutoKeyboardService : InputMethodService() {
                 prefs.edit().putBoolean("loop_mode", !cur).apply()
                 setInputView(onCreateInputView())
             },
-            "🔥 Burst:${if (prefs.getBoolean("burst_mode", false)) "ON" else "OFF"}" to {
-                val cur = prefs.getBoolean("burst_mode", false)
-                prefs.edit().putBoolean("burst_mode", !cur).apply()
-                setInputView(onCreateInputView())
-            },
             "🎨 Theme" to {
                 val next = (themeIndex + 1) % themes.size
                 prefs.edit().putInt("theme_index", next).apply()
                 setInputView(onCreateInputView())
+            },
+            "🧼 Clear Box" to {
+                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
+                currentInputConnection?.deleteSurroundingText(1000, 0)
             }
         ))
 
         addGridRow(listOf(
-            "🧼 Clear Box" to {
-                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
-                currentInputConnection?.deleteSurroundingText(1000, 0)
-            },
             "🧹 Clear TXT" to {
-                lines.clear(); currentIndex = 0; autoSending = false
-                runToken++
-                handler.removeCallbacksAndMessages(null)
+                lines.clear(); currentIndex = 0
+                stopAutoMode()
                 clearSavedTxt()
-                updateAutoUi()
                 setInputView(onCreateInputView())
             },
             "🚨 Panic" to {
                 panicStopAndWipe()
-                setInputView(onCreateInputView())
-            }
-        ))
-
-        addGridRow(listOf(
-            "⬅ वापस" to {
-                showingControlPanel = false
                 setInputView(onCreateInputView())
             },
             "🔒 Lock" to {
@@ -891,27 +875,47 @@ class TxtAutoKeyboardService : InputMethodService() {
             }
         ))
 
+        addGridRow(listOf(
+            "⬅ Back to Keyboard" to {
+                showingControlPanel = false
+                setInputView(onCreateInputView())
+            }
+        ))
+
         return root
     }
 
     private fun updateAutoUi() {
-        if (::btnSpace.isInitialized) btnSpace.text = "SPACE"
-        if (::btnAuto.isInitialized) {
-            val prefs = getSharedPreferences("krix", MODE_PRIVATE)
-            val keyOpacity = prefs.getInt("key_opacity", 92)
-            val theme = themes[prefs.getInt("theme_index", 1).coerceIn(0, themes.size - 1)]
-            val spaceBg = applyAlpha(theme.spaceBg, keyOpacity)
-            btnAuto.background = buildKeyStateDrawable(
-                spaceBg, 0, Color.TRANSPARENT, dp(10f), 0, currentAccent
-            )
-            btnAuto.setTextColor(currentKeyText)
+        if (!::btnSpace.isInitialized) return
+        val prefs = getSharedPreferences("krix", MODE_PRIVATE)
+        val theme = themes[prefs.getInt("theme_index", 0).coerceIn(0, themes.size - 1)]
+        val keyOpacity = prefs.getInt("key_opacity", 96)
+        val spaceBg = applyAlpha(theme.spaceBg, keyOpacity)
+
+        when (autoMode) {
+            1 -> {
+                btnSpace.text = "⚡ PASTE MODE"
+                btnSpace.setTextColor(Color.WHITE)
+                btnSpace.background = buildKeyStateDrawable(0xFF2563EB.toInt(), dp(1.2f).toInt(), 0xFF60A5FA.toInt(), currentCornerPx)
+            }
+            2 -> {
+                btnSpace.text = "⌨ A-Z TYPE MODE"
+                btnSpace.setTextColor(Color.WHITE)
+                btnSpace.background = buildKeyStateDrawable(0xFF059669.toInt(), dp(1.2f).toInt(), 0xFF34D399.toInt(), currentCornerPx)
+            }
+            else -> {
+                btnSpace.text = "SPACE"
+                btnSpace.setTextColor(theme.keyText)
+                btnSpace.background = buildKeyStateDrawable(spaceBg, dp(0.9f).toInt().coerceAtLeast(1), currentStrokeColor, currentCornerPx)
+            }
         }
     }
 
-    private fun toggleAutoSend() {
+    // 1st tap = Paste & Send, 2nd tap = A-Z Animated Typing & Send, 3rd tap = Stop
+    private fun cycleSpaceAutoMode() {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
 
-        if (!autoSending) {
+        if (autoMode == 0) {
             if (lines.isEmpty() || currentIndex >= lines.size) {
                 loadTxtFile(forceReload = true)
             }
@@ -930,16 +934,20 @@ class TxtAutoKeyboardService : InputMethodService() {
                 return
             }
 
-            autoSending = true
+            // Switch to Mode 1: Instant Paste & Send
+            autoMode = 1
             if (currentIndex >= lines.size) currentIndex = 0
             if (prefs.getBoolean("shuffle_mode", false)) Collections.shuffle(lines)
+            updateAutoUi()
+            startAutoTypeAndSend()
+        } else if (autoMode == 1) {
+            // Switch to Mode 2: Animated A-Z Typing & Send
+            autoMode = 2
+            updateAutoUi()
             startAutoTypeAndSend()
         } else {
-            autoSending = false
-            runToken++
-            handler.removeCallbacksAndMessages(null)
-            cleanupWrongChar()
-            updateAutoUi()
+            // Stop
+            stopAutoMode()
         }
     }
 
@@ -952,14 +960,13 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         sendRunnable = object : Runnable {
             override fun run() {
-                if (!autoSending || token != runToken) return
+                if (autoMode == 0 || token != runToken) return
 
                 if (currentIndex >= lines.size) {
                     if (prefs.getBoolean("loop_mode", false)) {
                         currentIndex = 0
                     } else {
-                        autoSending = false
-                        updateAutoUi()
+                        stopAutoMode()
                         return
                     }
                 }
@@ -976,12 +983,12 @@ class TxtAutoKeyboardService : InputMethodService() {
         val ic = currentInputConnection ?: return
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
 
-        val burstMode = prefs.getBoolean("burst_mode", false)
+        val isPasteMode = (autoMode == 1)
         val humanTypo = prefs.getBoolean("human_typo", true)
         val antiBan = prefs.getBoolean("antiban", true)
         val autoClear = prefs.getBoolean("clear_before_type", true)
-        val baseDelay = prefs.getInt("speed_ms", 28).coerceAtLeast(16)
-        val sendDelay = prefs.getInt("send_delay_ms", 400).coerceAtLeast(150)
+        val baseDelay = prefs.getInt("speed_ms", 32).coerceAtLeast(18)
+        val sendDelay = prefs.getInt("send_delay_ms", 420).coerceAtLeast(150)
 
         val msg = if (antiBan) rawMsg + "\u200B\u200C" else rawMsg
 
@@ -990,14 +997,14 @@ class TxtAutoKeyboardService : InputMethodService() {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_END))
             ic.deleteSurroundingText(1000, 0)
             handler.postDelayed({
-                if (autoSending && token == runToken) {
-                    typeMessageLoop(ic, msg, baseDelay, humanTypo, burstMode, sendDelay, token)
+                if (autoMode != 0 && token == runToken) {
+                    typeMessageLoop(ic, msg, baseDelay, humanTypo, isPasteMode, sendDelay, token)
                 }
             }, 60)
             return
         }
 
-        typeMessageLoop(ic, msg, baseDelay, humanTypo, burstMode, sendDelay, token)
+        typeMessageLoop(ic, msg, baseDelay, humanTypo, isPasteMode, sendDelay, token)
     }
 
     private fun typeMessageLoop(
@@ -1005,29 +1012,31 @@ class TxtAutoKeyboardService : InputMethodService() {
         msg: String,
         baseDelay: Int,
         humanTypo: Boolean,
-        burstMode: Boolean,
+        isPasteMode: Boolean,
         sendDelay: Int,
         token: Int
     ) {
-        if (burstMode) {
+        if (isPasteMode) {
+            // Instant 1-shot paste & send
             ic.commitText(msg, 1)
             pressKeyHumanWobble(' ')
             handler.postDelayed({
-                if (autoSending && token == runToken) {
+                if (autoMode != 0 && token == runToken) {
                     sendSmart()
                     handler.postDelayed(sendRunnable!!, sendDelay.toLong())
                 }
-            }, 80)
+            }, 85)
             return
         }
 
+        // Animated A-Z letter-by-letter typing with visible glow on keyboard
         var charIndex = 0
-        var typosLeft = if (humanTypo) Random.nextInt(1, 3) else 0
+        var typosLeft = if (humanTypo) Random.nextInt(0, 2) else 0
 
         charRunnable?.let { handler.removeCallbacks(it) }
         charRunnable = object : Runnable {
             override fun run() {
-                if (!autoSending || token != runToken) {
+                if (autoMode == 0 || token != runToken) {
                     cleanupWrongChar()
                     return
                 }
@@ -1037,7 +1046,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                     val isLetter = ch.isLetter()
                     val canTypo = humanTypo && typosLeft > 0 && isLetter && charIndex in 2..(msg.length - 2)
 
-                    if (canTypo && Random.nextInt(100) < 14) {
+                    if (canTypo && Random.nextInt(100) < 10) {
                         typosLeft--
                         val wrongChar = ('a' + Random.nextInt(26))
                         lastWrongTypedChar = wrongChar.toString()
@@ -1045,18 +1054,18 @@ class TxtAutoKeyboardService : InputMethodService() {
                         pressKeyHumanWobble(wrongChar)
 
                         handler.postDelayed({
-                            if (!autoSending || token != runToken) {
+                            if (autoMode == 0 || token != runToken) {
                                 cleanupWrongChar()
                                 return@postDelayed
                             }
                             ic.deleteSurroundingText(1, 0)
                             lastWrongTypedChar = null
                             handler.postDelayed({
-                                if (!autoSending || token != runToken) return@postDelayed
+                                if (autoMode == 0 || token != runToken) return@postDelayed
                                 ic.commitText(ch.toString(), 1)
                                 pressKeyHumanWobble(ch)
                                 charIndex++
-                                val nextDelay = (baseDelay + Random.nextInt(10, 45)).toLong()
+                                val nextDelay = (baseDelay + Random.nextInt(10, 35)).toLong()
                                 handler.postDelayed(this, nextDelay)
                             }, 75L)
                         }, 110L)
@@ -1067,23 +1076,21 @@ class TxtAutoKeyboardService : InputMethodService() {
                     pressKeyHumanWobble(ch)
                     charIndex++
 
-                    val delay = if (humanTypo) {
-                        when {
-                            ch == ' ' -> baseDelay + Random.nextInt(35, 85)
-                            ch == ',' || ch == '.' || ch == '!' || ch == '?' -> baseDelay + Random.nextInt(70, 150)
-                            else -> (baseDelay + Random.nextInt(-6, 18)).coerceAtLeast(16)
-                        }
-                    } else baseDelay
+                    val delay = when {
+                        ch == ' ' -> baseDelay + Random.nextInt(45, 95)
+                        ch == ',' || ch == '.' || ch == '!' || ch == '?' -> baseDelay + Random.nextInt(70, 140)
+                        else -> (baseDelay + Random.nextInt(-4, 18)).coerceAtLeast(18)
+                    }
 
                     handler.postDelayed(this, delay.toLong())
                 } else {
                     handler.postDelayed({
-                        if (autoSending && token == runToken) {
+                        if (autoMode != 0 && token == runToken) {
                             pressKeyHumanWobble(' ')
                             sendSmart()
                             handler.postDelayed(sendRunnable!!, sendDelay.toLong())
                         }
-                    }, 130)
+                    }, 120)
                 }
             }
         }
@@ -1103,10 +1110,7 @@ class TxtAutoKeyboardService : InputMethodService() {
     }
 
     private fun panicStealthLock() {
-        autoSending = false
-        runToken++
-        handler.removeCallbacksAndMessages(null)
-        cleanupWrongChar()
+        stopAutoMode()
         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
         currentInputConnection?.deleteSurroundingText(1000, 0)
         getSharedPreferences("krix", MODE_PRIVATE).edit().putBoolean("approved", false).apply()
@@ -1116,17 +1120,13 @@ class TxtAutoKeyboardService : InputMethodService() {
     }
 
     private fun panicStopAndWipe() {
-        autoSending = false
-        runToken++
-        handler.removeCallbacksAndMessages(null)
-        cleanupWrongChar()
+        stopAutoMode()
         lines.clear()
         currentIndex = 0
         pendingQueue = emptyList()
         clearSavedTxt()
         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
         currentInputConnection?.deleteSurroundingText(1000, 0)
-        updateAutoUi()
     }
 
     private fun quickPasteFromClipboard() {
@@ -1263,7 +1263,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(0xFF0F172A.toInt())
+            setBackgroundColor(0xFF0A0F1A.toInt())
             setPadding(dp(20f).toInt(), dp(20f).toInt(), dp(20f).toInt(), dp(20f).toInt())
         }
         val code = getDeviceCode()
@@ -1272,13 +1272,14 @@ class TxtAutoKeyboardService : InputMethodService() {
             text = "🔒 Keyboard Locked"
             setTextColor(Color.WHITE)
             textSize = 20f
+            setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(10f).toInt())
         }
 
         val tvCode = TextView(this).apply {
             text = "Device Code: $code (Tap to Copy)"
-            setTextColor(Color.YELLOW)
+            setTextColor(0xFF60A5FA.toInt())
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -1290,8 +1291,9 @@ class TxtAutoKeyboardService : InputMethodService() {
             text = "📲 WhatsApp पर Approval मांगो"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(12f).toInt(), 0, dp(12f).toInt())
-            background = GradientDrawable().apply { setColor(0xFF22C55E.toInt()); cornerRadius = dp(10f) }
+            background = GradientDrawable().apply { setColor(0xFF10B981.toInt()); cornerRadius = dp(12f) }
             setOnClickListener {
                 val msg = "Hello Sir, मुझे TxtKeyboard approval चाहिए.\nDevice Code: $code"
                 val url = "https://wa.me/918708332050?text=${Uri.encode(msg)}"
@@ -1318,7 +1320,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setPadding(0, dp(12f).toInt(), 0, dp(12f).toInt())
-            background = GradientDrawable().apply { setColor(0xFF334155.toInt()); cornerRadius = dp(10f) }
+            background = GradientDrawable().apply { setColor(0xFF1E293B.toInt()); cornerRadius = dp(12f) }
             setOnClickListener { copyToClipboard("Device Code", code) }
         }
 
@@ -1326,8 +1328,9 @@ class TxtAutoKeyboardService : InputMethodService() {
             text = "🔑 Approval Key डालो"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(12f).toInt(), 0, dp(12f).toInt())
-            background = GradientDrawable().apply { setColor(0xFF2563EB.toInt()); cornerRadius = dp(10f) }
+            background = GradientDrawable().apply { setColor(0xFF2563EB.toInt()); cornerRadius = dp(12f) }
             setOnClickListener {
                 enteredKey = ""
                 showingKeyEntry = true
@@ -1347,7 +1350,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         val code = getDeviceCode()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0F172A.toInt())
+            setBackgroundColor(0xFF0A0F1A.toInt())
             setPadding(dp(14f).toInt(), dp(10f).toInt(), dp(14f).toInt(), dp(10f).toInt())
         }
 
@@ -1360,7 +1363,7 @@ class TxtAutoKeyboardService : InputMethodService() {
 
         tvKeyDisplay = TextView(this).apply {
             text = "• • • •"
-            setTextColor(Color.CYAN)
+            setTextColor(0xFF38BDF8.toInt())
             textSize = 24f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -1388,8 +1391,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                 val b = createKeyView(
                     label = k, bgColor = 0xFF1E293B.toInt(), textColor = Color.WHITE,
                     strokeColor = 0xFF334155.toInt(), strokePx = dp(1f).toInt(),
-                    cornerPx = dp(10f), textSizeSp = 16f, lighting = 0,
-                    accent = Color.CYAN, haptic = false
+                    cornerPx = dp(12f), textSizeSp = 16f, haptic = false, isBold = true
                 )
                 b.setOnClickListener {
                     when (k) {
@@ -1413,12 +1415,12 @@ class TxtAutoKeyboardService : InputMethodService() {
             }
         }
         val btnBack = createKeyView(
-            "⬅ Back", 0xFF334155.toInt(), Color.WHITE, Color.TRANSPARENT, 0, dp(10f), 15f, 1f, 0, currentAccent, false
+            "⬅ Back", 0xFF334155.toInt(), Color.WHITE, Color.TRANSPARENT, 0, dp(12f), 15f, 1f, false, true
         )
         btnBack.setOnClickListener { showingKeyEntry = false; setInputView(onCreateInputView()) }
 
         val btnVerify = createKeyView(
-            "✅ Verify", 0xFF22C55E.toInt(), Color.WHITE, Color.TRANSPARENT, 0, dp(10f), 15f, 1f, 0, currentAccent, false
+            "✅ Verify", 0xFF10B981.toInt(), Color.WHITE, Color.TRANSPARENT, 0, dp(12f), 15f, 1f, false, true
         )
         btnVerify.setOnClickListener {
             if (enteredKey.trim() == makeKey(code)) {
