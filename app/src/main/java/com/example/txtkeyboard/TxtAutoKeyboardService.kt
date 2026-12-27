@@ -1,6 +1,6 @@
+```kotlin
 package com.example.txtkeyboard
 
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
@@ -496,4 +496,4 @@ class TxtAutoKeyboardService : InputMethodService() {
         v.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (haptic) view.performHapticFeedback(HapticFeedbackC
+                    if (haptic) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
