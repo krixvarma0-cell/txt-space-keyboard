@@ -737,22 +737,24 @@ class TxtAutoKeyboardService : InputMethodService() {
         } ?: return
 
         val tilt = if (Random.nextBoolean()) Random.nextFloat() * 3.5f + 1.5f else -(Random.nextFloat() * 3.5f + 1.5f)
-        view.animate().cancel()
-        view.animate()
-            .scaleX(0.86f)
-            .scaleY(0.86f)
-            .rotation(tilt)
-            .translationY(dp(2.5f))
-            .setDuration(38)
-            .withEndAction {
-                view.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .rotation(0f)
-                    .translationY(0f)
-                    .setDuration(65)
-                    .start()
+        view?.animate()?.cancel()
+        view?.animate()
+            ?.scaleX(0.86f)
+            ?.scaleY(0.86f)
+            ?.rotation(tilt)
+            ?.translationY(dp(2.5f))
+            ?.setDuration(38)
+            ?.withEndAction {
+                view?.animate()
+                    ?.scaleX(1f)
+                    ?.scaleY(1f)
+                    ?.rotation(0f)
+                    ?.translationY(0f)
+                    ?.setDuration(65)
+                    ?.start()
             }
+            ?.start()
+    }
             .start()
     }
 
