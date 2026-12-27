@@ -64,6 +64,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         }
     }
 
+    // Queue & Auto-type state
     private val lines = ArrayList<String>()
     private var currentIndex = 0
     private var autoSending = false
@@ -76,6 +77,7 @@ class TxtAutoKeyboardService : InputMethodService() {
     private var charRunnable: Runnable? = null
     private var runToken = 0
 
+    // View containers
     private var qwertyContainer: LinearLayout? = null
     private var symbolContainer: LinearLayout? = null
     private var emojiContainer: LinearLayout? = null
@@ -85,11 +87,13 @@ class TxtAutoKeyboardService : InputMethodService() {
     private lateinit var btnShift: TextView
     private lateinit var btnMode: TextView
 
+    // Key references for typing animations
     private val letterButtons = HashMap<Char, TextView>()
     private val numButtons = HashMap<Char, TextView>()
     private var currentAccent = 0xFFEF4444.toInt()
     private var currentKeyText = Color.WHITE
 
+    // Approval & Control Panel state
     private var showingKeyEntry = false
     private var showingControlPanel = false
     private var enteredKey = ""
@@ -231,6 +235,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             )
         }
 
+        // Permanent Number Row
         if (showNumRow) {
             val numRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -262,6 +267,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             root.addView(numRow)
         }
 
+        // Middle Switchable Area (QWERTY / Symbols / Emoji)
         val middleContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -280,6 +286,7 @@ class TxtAutoKeyboardService : InputMethodService() {
         root.addView(middleContainer)
         updateMiddleContainerVisibility()
 
+        // Bottom Row (Stealth Mode: Turbo icon hidden, Spacebar looks completely normal)
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -311,12 +318,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
             textSizeSp = 17f, weight = 0.85f, lighting = lighting, accent = theme.accent, haptic = haptic
         )
-        btnAuto.setOnClickListener { toggleAutoSend() }
-        btnAuto.setOnLongClickListener {
-            showingControlPanel = true
-            setInputView(onCreateInputView())
-            true
-        }
+        btnAuto.visibility = View.GONE
 
         val btnComma = createKeyView(
             label = ",", bgColor = spaceBg, textColor = theme.keyText,
@@ -329,7 +331,7 @@ class TxtAutoKeyboardService : InputMethodService() {
             label = "SPACE",
             bgColor = spaceBg, textColor = theme.keyText,
             strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
-            textSizeSp = 13f, weight = 2.9f, lighting = lighting, accent = theme.accent, haptic = haptic
+            textSizeSp = 13f, weight = 3.75f, lighting = lighting, accent = theme.accent, haptic = haptic
         )
         attachSpacebarTouch(btnSpace, haptic)
 
@@ -685,13 +687,11 @@ class TxtAutoKeyboardService : InputMethodService() {
             handler.removeCallbacksAndMessages(null)
             cleanupWrongChar()
             updateAutoUi()
-            Toast.makeText(this, "Auto-Send Stopped", Toast.LENGTH_SHORT).show()
             return
         }
 
         loadTxtFile(forceReload = false)
         if (lines.isEmpty()) {
-            Toast.makeText(this, "No TXT lines found!", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -712,7 +712,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             } else {
                 autoSending = false
                 updateAutoUi()
-                Toast.makeText(this, "Done sending all lines!", Toast.LENGTH_SHORT).show()
                 return
             }
         }
@@ -731,6 +730,7 @@ class TxtAutoKeyboardService : InputMethodService() {
                     val ch = line[charIdx]
                     commitTextSafe(ch.toString())
 
+                    // Key bounce animation on auto-typed key
                     val targetView = letterButtons[ch.lowercaseChar()] ?: numButtons[ch]
                     targetView?.post {
                         targetView.animate().cancel()
@@ -738,13 +738,13 @@ class TxtAutoKeyboardService : InputMethodService() {
                             .scaleX(0.84f)
                             .scaleY(0.84f)
                             .translationY(dp(2f))
-                            .setDuration(55)
+                            .setDuration(45)
                             .withEndAction {
                                 targetView.animate()
                                     .scaleX(1f)
                                     .scaleY(1f)
                                     .translationY(0f)
-                                    .setDuration(75)
+                                    .setDuration(65)
                                     .start()
                             }
                             .start()
@@ -768,16 +768,8 @@ class TxtAutoKeyboardService : InputMethodService() {
     }
 
     private fun updateAutoUi() {
-        if (!::btnAuto.isInitialized || !::btnSpace.isInitialized) return
-        if (autoSending) {
-            btnAuto.text = "■"
-            btnAuto.setTextColor(Color.parseColor("#EF4444"))
-            btnSpace.text = "AUTO ($currentIndex/${lines.size})"
-        } else {
-            btnAuto.text = "⚡"
-            btnAuto.setTextColor(currentKeyText)
-            btnSpace.text = "SPACE"
-        }
+        if (!::btnSpace.isInitialized) return
+        btnSpace.text = "SPACE"
     }
 
     private fun commitTextSafe(text: String) {
