@@ -1,40 +1,41 @@
-
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-<uses-permission android:name="android.permission.INTERNET" />
-<uses-permission android:name="android.permission.VIBRATE" />
-<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-<application
-android:allowBackup="true"
-android:icon="@android:drawable/sym_def_app_icon"
-android:label="TxtKeyboard"
-android:requestLegacyExternalStorage="true"
-android:supportsRtl="true"
-android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-<!-- Main Activity with LAUNCHER so the app icon shows on the Home Screen -->
-<activity
-android:name=".MainActivity"
-android:exported="true"
-android:launchMode="singleTask">
-<intent-filter>
-<action android:name="android.intent.action.MAIN" />
-<category android:name="android.intent.category.LAUNCHER" />
-</intent-filter>
-</activity>
-<!-- Custom Input Method Service for TxtAutoKeyboardService -->
-<service
-android:name=".TxtAutoKeyboardService"
-android:exported="true"
-android:label="TxtKeyboard"
-android:permission="android.permission.BIND_INPUT_METHOD">
-<intent-filter>
-<action android:name="android.view.InputMethod" />
-</intent-filter>
-<meta-data
-android:name="android.view.im"
-android:resource="@xml/method" />
-</service>
-</application>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.TxtKeyboard"
+        tools:targetApi="31">
+
+        <!-- Launcher Activity -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.TxtKeyboard">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Input Method Service -->
+        <service
+            android:name=".TxtAutoKeyboardService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
+    </application>
+
 </manifest>
