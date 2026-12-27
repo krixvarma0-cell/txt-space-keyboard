@@ -730,26 +730,41 @@ class TxtAutoKeyboardService : InputMethodService() {
                 if (charIdx < line.length) {
                     val ch = line[charIdx]
                     commitTextSafe(ch.toString())
+
                     val targetView = letterButtons[ch.lowercaseChar()] ?: numButtons[ch]
-                    targetView?.let { v ->
-                        v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(45).withEndAction {
-                            v.animate().scaleX(1f).scaleY(1f).setDuration(55).start()
-                        }.start()
+                    targetView?.post {
+                        targetView.animate().cancel()
+                        targetView.animate()
+                            .scaleX(0.84f)
+                            .scaleY(0.84f)
+                            .translationY(dp(2f))
+                            .setDuration(55)
+                            .withEndAction {
+                                targetView.animate()
+                                    .scaleX(1f)
+                                    .scaleY(1f)
+                                    .translationY(0f)
+                                    .setDuration(75)
+                                    .start()
+                            }
+                            .start()
                     }
+
                     charIdx++
-                    handler.postDelayed(this, Random.nextLong(50L, 110L))
+                    val charDelay = if (ch == ' ') Random.nextLong(110L, 180L) else Random.nextLong(70L, 135L)
+                    handler.postDelayed(this, charDelay)
                 } else {
                     handler.postDelayed({
                         if (!autoSending || token != runToken) return@postDelayed
                         sendSmart()
                         sendRunnable = Runnable { startAutoSequence(token) }
-                        handler.postDelayed(sendRunnable!!, 450L)
-                    }, 120L)
+                        handler.postDelayed(sendRunnable!!, 550L)
+                    }, 180L)
                 }
             }
         }
         charRunnable = r
-        handler.postDelayed(r, 40L)
+        handler.postDelayed(r, 80L)
     }
 
     private fun updateAutoUi() {
@@ -817,7 +832,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             return
         }
 
-        // First check live in-memory queue from MainActivity
         if (pendingQueue.isNotEmpty()) {
             lines.addAll(pendingQueue.map { it.trim() }.filter { it.isNotEmpty() })
             if (lines.isNotEmpty()) return
@@ -849,50 +863,45 @@ class TxtAutoKeyboardService : InputMethodService() {
         } catch (_: Exception) {}
     }
 
-    private fun typeLineCharByChar(line: String, token: Int) {
-        var charIdx = 0
-        val r = object : Runnable {
-            override fun run() {
-                if (!autoSending || token != runToken) return
-                if (charIdx < line.length) {
-                    val ch = line[charIdx]
-                    commitTextSafe(ch.toString())
+    private fun showLockScreen(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0D0507"))
+            setPadding(dp(16f).toInt(), dp(24f).toInt(), dp(16f).toInt(), dp(24f).toInt())
+        }
 
-                    // Animate key clearly when auto-typing
-                    val targetView = letterButtons[ch.lowercaseChar()] ?: numButtons[ch]
-                    targetView?.post {
-                        targetView.animate().cancel()
-                        targetView.animate()
-                            .scaleX(0.84f)
-                            .scaleY(0.84f)
-                            .translationY(dp(2f))
-                            .setDuration(55)
-                            .withEndAction {
-                                targetView.animate()
-                                    .scaleX(1f)
-                                    .scaleY(1f)
-                                    .translationY(0f)
-                                    .setDuration(75)
-                                    .start()
-                            }
-                            .start()
-                    }
+        val tvTitle = TextView(this).apply {
+            text = "Keyboard Locked"
+            gravity = Gravity.CENTER
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(14f).toInt())
+        }
+        root.addView(tvTitle)
 
-                    charIdx++
-                    val charDelay = if (ch == ' ') Random.nextLong(110L, 180L) else Random.nextLong(70L, 135L)
-                    handler.postDelayed(this, charDelay)
-                } else {
-                    handler.postDelayed({
-                        if (!autoSending || token != runToken) return@postDelayed
-                        sendSmart()
-                        sendRunnable = Runnable { startAutoSequence(token) }
-                        handler.postDelayed(sendRunnable!!, 550L)
-                    }, 180L)
-                }
+        val btnEnterKey = createKeyView(
+            label = "Enter Key",
+            bgColor = Color.parseColor("#EF4444"),
+            textColor = Color.WHITE,
+            strokeColor = Color.TRANSPARENT,
+            strokePx = 0,
+            cornerPx = dp(8f),
+            textSizeSp = 16f
+        ).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48f).toInt()
+            )
+            setOnClickListener {
+                showingKeyEntry = true
+                enteredKey = ""
+                setInputView(onCreateInputView())
             }
         }
-        charRunnable = r
-        handler.postDelayed(r, 80L)
+        root.addView(btnEnterKey)
+        return root
     }
 
     private fun showKeyEntryScreen(): View {
