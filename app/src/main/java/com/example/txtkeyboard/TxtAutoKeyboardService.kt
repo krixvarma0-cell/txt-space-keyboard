@@ -1,4 +1,3 @@
-```kotlin
 package com.example.txtkeyboard
 
 import android.content.ClipboardManager
@@ -497,3 +496,410 @@ class TxtAutoKeyboardService : InputMethodService() {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     if (haptic) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    view.animate().scaleX(0.92f).scaleY(0.92f).setDuration(35).start()
+                    backspaceHolding = true
+                    backspaceCount = 0
+                    handler.postDelayed(backspaceRunnable, 380)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(55).start()
+                    val wasBeforeRepeat = backspaceCount == 0
+                    backspaceHolding = false
+                    handler.removeCallbacks(backspaceRunnable)
+                    if (wasBeforeRepeat) {
+                        currentInputConnection?.deleteSurroundingText(1, 0)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private val MODE_QWERTY = 0
+    private val MODE_SYMBOL = 1
+    private val MODE_EMOJI = 2
+
+    private fun toggleMiddleMode(target: Int) {
+        when (target) {
+            MODE_SYMBOL -> {
+                isSymbolMode = !isSymbolMode
+                isEmojiMode = false
+            }
+            MODE_EMOJI -> {
+                isEmojiMode = !isEmojiMode
+                isSymbolMode = false
+            }
+            else -> {
+                isSymbolMode = false
+                isEmojiMode = false
+            }
+        }
+        updateMiddleContainerVisibility()
+    }
+
+    private fun updateMiddleContainerVisibility() {
+        qwertyContainer?.visibility = if (!isSymbolMode && !isEmojiMode) View.VISIBLE else View.GONE
+        symbolContainer?.visibility = if (isSymbolMode) View.VISIBLE else View.GONE
+        emojiContainer?.visibility = if (isEmojiMode) View.VISIBLE else View.GONE
+        if (::btnMode.isInitialized) {
+            btnMode.text = if (isSymbolMode) "ABC" else "?123"
+        }
+    }
+
+    private fun buildSymbolContainer(
+        keyBg: Int, textColor: Int, strokeColor: Int, strokePx: Int,
+        cornerDp: Float, lighting: Int, accent: Int, haptic: Boolean
+    ): LinearLayout {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val rows = listOf(
+            listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")"),
+            listOf("-", "_", "=", "+", "[", "]", "{", "}", "\\", "|"),
+            listOf(";", ":", "'", "\"", "<", ">", "/", "?", "~", "`")
+        )
+        for (r in rows) {
+            val rowLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+                    setMargins(0, dp(3f).toInt(), 0, 0)
+                }
+            }
+            for (sym in r) {
+                val b = createKeyView(
+                    label = sym, bgColor = keyBg, textColor = textColor,
+                    strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
+                    lighting = lighting, accent = accent, haptic = haptic
+                )
+                b.setOnClickListener { commitTextSafe(sym) }
+                rowLayout.addView(b)
+            }
+            container.addView(rowLayout)
+        }
+        return container
+    }
+
+    private fun buildEmojiContainer(
+        keyBg: Int, textColor: Int, strokeColor: Int, strokePx: Int,
+        cornerDp: Float, lighting: Int, accent: Int, haptic: Boolean
+    ): LinearLayout {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val rows = listOf(
+            listOf("😀", "😂", "😍", "🥰", "😎", "😭", "😡", "🤔"),
+            listOf("👍", "👎", "🔥", "❤️", "💯", "🎉", "🙏", "✨"),
+            listOf("⚡", "🚀", "👑", "💀", "🤡", "🤝", "👀", "✅")
+        )
+        for (r in rows) {
+            val rowLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(45f).toInt()).apply {
+                    setMargins(0, dp(3f).toInt(), 0, 0)
+                }
+            }
+            for (em in r) {
+                val b = createKeyView(
+                    label = em, bgColor = keyBg, textColor = textColor,
+                    strokeColor = strokeColor, strokePx = strokePx, cornerPx = dp(cornerDp),
+                    textSizeSp = 19f, lighting = lighting, accent = accent, haptic = haptic
+                )
+                b.setOnClickListener { commitTextSafe(em) }
+                rowLayout.addView(b)
+            }
+            container.addView(rowLayout)
+        }
+        return container
+    }
+
+    private fun createKeyView(
+        label: CharSequence,
+        bgColor: Int,
+        textColor: Int,
+        strokeColor: Int,
+        strokePx: Int,
+        cornerPx: Float,
+        textSizeSp: Float = 16f,
+        weight: Float = 1f,
+        lighting: Int = 0,
+        accent: Int = 0xFFEF4444.toInt(),
+        haptic: Boolean = true
+    ): TextView {
+        val normalBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerPx
+            setColor(bgColor)
+            if (strokePx > 0) setStroke(strokePx, strokeColor)
+        }
+        val pressedBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerPx
+            setColor(if (lighting > 0) applyAlpha(accent, 75) else applyAlpha(0xFFFFFFFF.toInt(), 30))
+            if (strokePx > 0) setStroke(strokePx, if (lighting > 0) accent else strokeColor)
+        }
+        val stateList = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), pressedBg)
+            addState(intArrayOf(), normalBg)
+        }
+
+        return TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            textSize = textSizeSp
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textColor)
+            background = stateList
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                setMargins(dp(2f).toInt(), dp(1f).toInt(), dp(2f).toInt(), dp(1f).toInt())
+            }
+        }
+    }
+
+    private fun attachSpacebarTouch(v: TextView, haptic: Boolean) {
+        v.setOnClickListener {
+            if (haptic) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            commitTextSafe(" ")
+        }
+        v.setOnLongClickListener {
+            toggleAutoSend()
+            true
+        }
+    }
+
+    private fun toggleAutoSend() {
+        if (autoSending) {
+            autoSending = false
+            runToken++
+            handler.removeCallbacksAndMessages(null)
+            cleanupWrongChar()
+            updateAutoUi()
+            Toast.makeText(this, "Auto-Send Stopped", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        loadTxtFile(forceReload = false)
+        if (lines.isEmpty()) {
+            Toast.makeText(this, "No TXT lines found!", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        autoSending = true
+        runToken++
+        updateAutoUi()
+        startAutoSequence(runToken)
+    }
+
+    private fun startAutoSequence(token: Int) {
+        if (!autoSending || token != runToken) return
+        val prefs = getSharedPreferences("krix", MODE_PRIVATE)
+        val loop = prefs.getBoolean("loop_mode", false)
+
+        if (currentIndex >= lines.size) {
+            if (loop) {
+                currentIndex = 0
+            } else {
+                autoSending = false
+                updateAutoUi()
+                Toast.makeText(this, "Done sending all lines!", Toast.LENGTH_SHORT).show()
+                return
+            }
+        }
+
+        val line = lines[currentIndex]
+        currentIndex++
+        typeLineCharByChar(line, token)
+    }
+
+    private fun typeLineCharByChar(line: String, token: Int) {
+        var charIdx = 0
+        val r = object : Runnable {
+            override fun run() {
+                if (!autoSending || token != runToken) return
+                if (charIdx < line.length) {
+                    val ch = line[charIdx]
+                    commitTextSafe(ch.toString())
+                    val targetView = letterButtons[ch.lowercaseChar()] ?: numButtons[ch]
+                    targetView?.let { v ->
+                        v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(45).withEndAction {
+                            v.animate().scaleX(1f).scaleY(1f).setDuration(55).start()
+                        }.start()
+                    }
+                    charIdx++
+                    handler.postDelayed(this, Random.nextLong(50L, 110L))
+                } else {
+                    handler.postDelayed({
+                        if (!autoSending || token != runToken) return@postDelayed
+                        sendSmart()
+                        sendRunnable = Runnable { startAutoSequence(token) }
+                        handler.postDelayed(sendRunnable!!, 450L)
+                    }, 120L)
+                }
+            }
+        }
+        charRunnable = r
+        handler.postDelayed(r, 40L)
+    }
+
+    private fun updateAutoUi() {
+        if (!::btnAuto.isInitialized || !::btnSpace.isInitialized) return
+        if (autoSending) {
+            btnAuto.text = "■"
+            btnAuto.setTextColor(Color.parseColor("#EF4444"))
+            btnSpace.text = "AUTO ($currentIndex/${lines.size})"
+        } else {
+            btnAuto.text = "⚡"
+            btnAuto.setTextColor(currentKeyText)
+            btnSpace.text = "SPACE"
+        }
+    }
+
+    private fun commitTextSafe(text: String) {
+        currentInputConnection?.commitText(text, 1)
+    }
+
+    private fun sendSmart() {
+        val ic = currentInputConnection ?: return
+        val ok = ic.performEditorAction(EditorInfo.IME_ACTION_SEND)
+        if (!ok) {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        }
+    }
+
+    private fun quickPasteFromClipboard() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val clip = cm.primaryClip ?: return
+        if (clip.itemCount > 0) {
+            val txt = clip.getItemAt(0).text?.toString() ?: return
+            commitTextSafe(txt)
+        }
+    }
+
+    private fun panicStealthLock() {
+        autoSending = false
+        runToken++
+        handler.removeCallbacksAndMessages(null)
+        getSharedPreferences("krix", MODE_PRIVATE).edit().putBoolean("approved", false).apply()
+        setInputView(onCreateInputView())
+    }
+
+    private fun loadCustomBgDrawable(): Drawable? {
+        return try {
+            val prefs = getSharedPreferences("krix", MODE_PRIVATE)
+            val path = prefs.getString("bg_image_path", null) ?: return null
+            val f = File(path)
+            if (f.exists()) {
+                val bmp: Bitmap = BitmapFactory.decodeFile(f.absolutePath) ?: return null
+                BitmapDrawable(resources, bmp)
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun loadTxtFile(forceReload: Boolean = false) {
+        if (forceReload) {
+            lines.clear()
+            currentIndex = 0
+        } else if (lines.isNotEmpty()) {
+            return
+        }
+
+        val internalFile = File(filesDir, "queue.txt")
+        if (internalFile.exists()) {
+            try {
+                internalFile.forEachLine(Charsets.UTF_8) { l ->
+                    val t = l.trim()
+                    if (t.isNotEmpty()) lines.add(t)
+                }
+                if (lines.isNotEmpty()) return
+            } catch (_: Exception) {}
+        }
+
+        val path = getSharedPreferences("krix", MODE_PRIVATE)
+            .getString("path", "/storage/emulated/0/MIUI/untitled.txt") ?: ""
+        try {
+            val f = File(path)
+            if (f.exists() && f.canRead()) {
+                BufferedReader(FileReader(f)).use { br ->
+                    while (true) {
+                        val l = br.readLine() ?: break
+                        if (l.trim().isNotEmpty()) lines.add(l.trim())
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun showLockScreen(): View {
+        val tv = TextView(this).apply {
+            text = "🔒 Locked — Tap to enter key"
+            gravity = Gravity.CENTER
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#0D0507"))
+            setPadding(0, dp(40f).toInt(), 0, dp(40f).toInt())
+            setOnClickListener {
+                showingKeyEntry = true
+                setInputView(onCreateInputView())
+            }
+        }
+        return tv
+    }
+
+    private fun showKeyEntryScreen(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0D0507"))
+            setPadding(dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt())
+        }
+        tvKeyDisplay = TextView(this).apply {
+            text = "Enter Key: $enteredKey"
+            gravity = Gravity.CENTER
+            textSize = 20f
+            setTextColor(Color.WHITE)
+        }
+        root.addView(tvKeyDisplay)
+        return root
+    }
+
+    private fun showInKeyboardControlPanel(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0F172A"))
+            setPadding(dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt())
+        }
+        val btnClose = TextView(this).apply {
+            text = "← Back to Keyboard"
+            gravity = Gravity.CENTER
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(12f).toInt(), 0, dp(12f).toInt())
+            setOnClickListener {
+                showingControlPanel = false
+                setInputView(onCreateInputView())
+            }
+        }
+        root.addView(btnClose)
+        return root
+    }
+
+    private fun applyAlpha(color: Int, opacityPercent: Int): Int {
+        val alpha = (opacityPercent.coerceIn(0, 100) * 255 / 100)
+        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+    }
+
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
+}
