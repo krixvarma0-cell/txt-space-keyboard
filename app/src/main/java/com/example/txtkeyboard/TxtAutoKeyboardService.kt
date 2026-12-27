@@ -755,8 +755,6 @@ class TxtAutoKeyboardService : InputMethodService() {
             }
             ?.start()
     }
-            .start()
-    }
 
     private fun showInKeyboardControlPanel(): View {
         val prefs = getSharedPreferences("krix", MODE_PRIVATE)
