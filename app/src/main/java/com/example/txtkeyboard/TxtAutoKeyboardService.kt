@@ -708,17 +708,18 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     private fun startAutoSequence(token: Int) {
         if (!autoSending || token != runToken) return
-        val prefs = getSharedPreferences("krix", MODE_PRIVATE)
-        val loop = prefs.getBoolean("loop_mode", false)
-
-        if (currentIndex >= lines.size) {
-            if (loop) {
-                currentIndex = 0
-            } else {
+        if (lines.isEmpty()) {
+            loadTxtFile(forceReload = true)
+            if (lines.isEmpty()) {
                 autoSending = false
                 updateAutoUi()
                 return
             }
+        }
+
+        // Hamesha loop mein chalega jab tak aap khud stop na karo
+        if (currentIndex >= lines.size) {
+            currentIndex = 0
         }
 
         val line = lines[currentIndex]
@@ -728,48 +729,50 @@ class TxtAutoKeyboardService : InputMethodService() {
 
     private fun typeLineCharByChar(line: String, token: Int) {
         var charIdx = 0
+        val burstSize = 4 // Ek saath 4 characters burst honge (Hyper Speed)
         val r = object : Runnable {
             override fun run() {
                 if (!autoSending || token != runToken) return
                 if (charIdx < line.length) {
-                    val ch = line[charIdx]
-                    commitTextSafe(ch.toString())
+                    val endIdx = (charIdx + burstSize).coerceAtMost(line.length)
+                    val chunk = line.substring(charIdx, endIdx)
+                    commitTextSafe(chunk)
 
-                    // Key bounce animation on auto-typed key
-                    val targetView = letterButtons[ch.lowercaseChar()] ?: numButtons[ch]
+                    // Ultra-fast bounce animation on last char of burst
+                    val lastCh = chunk.last()
+                    val targetView = letterButtons[lastCh.lowercaseChar()] ?: numButtons[lastCh]
                     targetView?.post {
                         targetView.animate().cancel()
                         targetView.animate()
                             .scaleX(0.84f)
                             .scaleY(0.84f)
                             .translationY(dp(2f))
-                            .setDuration(45)
+                            .setDuration(15)
                             .withEndAction {
                                 targetView.animate()
                                     .scaleX(1f)
                                     .scaleY(1f)
                                     .translationY(0f)
-                                    .setDuration(65)
+                                    .setDuration(20)
                                     .start()
                             }
                             .start()
                     }
 
-                    charIdx++
-                    val charDelay = if (ch == ' ') Random.nextLong(5L, 12L) else Random.nextLong(1L, 5L)
-                    handler.postDelayed(this, charDelay)
+                    charIdx = endIdx
+                    handler.postDelayed(this, 0L)
                 } else {
                     handler.postDelayed({
                         if (!autoSending || token != runToken) return@postDelayed
                         sendSmart()
                         sendRunnable = Runnable { startAutoSequence(token) }
-                        handler.postDelayed(sendRunnable!!, 25L)
-                    }, 10L)
+                        handler.postDelayed(sendRunnable!!, 5L)
+                    }, 0L)
                 }
             }
         }
         charRunnable = r
-        handler.postDelayed(r, 5L)
+        handler.post(r)
     }
 
     private fun updateAutoUi() {
